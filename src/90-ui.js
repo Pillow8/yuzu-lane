@@ -213,12 +213,12 @@ function menu() {
   sheet(
     "歇一会儿",
     "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。K 锁视角，V 换视角。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
-      (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁定视角 · 点击解锁 (K)" : "锁定当前视角 (K)") + "</button></div>") +
+      (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁定视角 · 点击解锁 (K)" : "锁定当前视角 (K)") + '</button><button id="comfortBtn" class="' + (state.comfort ? "on" : "") + '">' + (state.comfort ? "防晕舒适模式：已开启" : "防晕舒适模式：关闭") + "</button></div>") +
       "<h3>画质</h3>" +
       row(["低", "中", "高"], "q", null, state.quality) +
       "<br>" +
       row(["节能 30 FPS", "流畅 60 FPS"], "fps", null, state.eco ? 0 : 1) +
-      '<h3>从哪儿开始</h3><p>从床边走到印刷桌，印好卡片后投进门东的红邮筒。去中央动物园找大象踩踩背和小猪猪皮玩！J 街坊，B 随身袋，R 看看屋里，T 天气，G 挥手或车铃，H 净屏，P 下载照片。</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
+      '<h3>从哪儿开始</h3><p>已结识动物 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + ' · 偶遇小柚子精灵 ' + (state.sprites || []).length + ' / 12。去中央动物园找踩踩背和猪皮玩，坐长椅静默 8 秒进入发呆模式！</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
   );
   $("slots5").onclick = slots5;
   $("nav").onclick = guide;
@@ -235,6 +235,19 @@ function menu() {
     $("lockCam").onclick = () => {
       state.camLock = !state.camLock;
       tell(state.camLock ? "已锁定视角 · 方向键微调" : "已解锁视角");
+      save();
+      redraw();
+      menu();
+    };
+  if ($("comfortBtn"))
+    $("comfortBtn").onclick = () => {
+      state.comfort = !state.comfort;
+      if (state.comfort && state.mode === 3) {
+        state.mode = 0;
+        state.tilt = 0.55;
+      }
+      invalidateCamera();
+      tell(state.comfort ? "已开启防晕舒适模式（柔和转向 · 收窄视野 · 移动微暗角）" : "已关闭防晕舒适模式");
       save();
       redraw();
       menu();
@@ -280,6 +293,15 @@ paper.addEventListener("cancel", (e) => {
   e.preventDefault();
   exit();
 });
+paper.addEventListener("click", (e) => {
+  if (e.target === paper) exit();
+});
+if ($("hudRestore"))
+  $("hudRestore").onclick = () => {
+    hud.hidden = false;
+    $("hudRestore").hidden = true;
+    updateMini();
+  };
 addEventListener("keydown", (e) => {
   if (paper.open) {
     if (
@@ -313,6 +335,7 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyH") {
     hud.hidden = !hud.hidden;
+    if ($("hudRestore")) $("hudRestore").hidden = !hud.hidden;
     updateMini();
     return;
   }
@@ -335,6 +358,7 @@ addEventListener("keydown", (e) => {
     vehicleCamera.yaw = onboard ? 2.03 : state.yaw;
     vehicleCamera.tilt = onboard ? 0.28 : 0.51;
     invalidateCamera();
+    if (onboard) tell("车窗慢游模式 · 静静看沿途风景（H 净屏 · E 到站下车）");
   }
   if (!aboard && e.code === "KeyV") view((state.mode + 1) % 4);
   if (e.code === "KeyP" && vista) photoQueued = true;
@@ -383,9 +407,12 @@ pad.onpointermove = (e) => {
     return;
   }
   const camera = activeCamera(), first = camera.mode === 3 || onboard;
-  if (!state.camLock || first) camera.yaw -= e.movementX * 0.006;
-  if (e.movementY) camera.tilt = clamp(
-    camera.tilt + e.movementY * (first ? 0.004 : -0.004),
+  const sens = state.comfort ? 0.6 : 1;
+  const mx = state.comfort ? clamp(e.movementX, -42, 42) : e.movementX;
+  const my = state.comfort ? clamp(e.movementY, -42, 42) : e.movementY;
+  if (!state.camLock || first) camera.yaw -= mx * 0.006 * sens;
+  if (my) camera.tilt = clamp(
+    camera.tilt + my * (first ? 0.004 : -0.004) * sens,
     first ? -0.82 : 0.2,
     1.235,
   );
@@ -433,23 +460,40 @@ requestAnimationFrame(play);
 let photoQueued = false;
 function savePhoto() {
   photoQueued = false;
-  let name =
-    (state.inRoom
-      ? homes[state.roomId][0]
-      : zones[zone((aboard || state).x, (aboard || state).z)]) +
-    "-" +
-    state.day +
-    "-" +
-    Date.now();
-  pad.toBlob((b) => {
+  const placeName = state.inRoom
+    ? homes[state.roomId][0]
+    : zones[zone((aboard || state).x, (aboard || state).z)];
+  const name = placeName + "-" + state.day + "-" + Date.now();
+  // 拍立得暖白相纸相框 + 底部时间地点印记
+  const frame = document.createElement("canvas");
+  const bw = Math.round(pad.width * 0.042), bottomH = Math.round(pad.height * 0.13);
+  frame.width = pad.width + bw * 2;
+  frame.height = pad.height + bw + bottomH;
+  const ctx = frame.getContext("2d");
+  ctx.fillStyle = "#fffaf0";
+  ctx.fillRect(0, 0, frame.width, frame.height);
+  ctx.drawImage(pad, bw, bw);
+  ctx.fillStyle = "rgba(255, 241, 210, 0.08)";
+  ctx.fillRect(bw, bw, pad.width, pad.height);
+  ctx.strokeStyle = "#eadbc0";
+  ctx.lineWidth = Math.max(2, bw * 0.08);
+  ctx.strokeRect(bw, bw, pad.width, pad.height);
+  ctx.fillStyle = "#36564b";
+  ctx.font = `600 ${Math.max(16, Math.round(bottomH * 0.34))}px "Songti SC", "PingFang SC", serif`;
+  ctx.fillText(`柚灯里 · ${placeName}`, bw + 4, pad.height + bw + Math.round(bottomH * 0.62));
+  ctx.fillStyle = "#8a6d4b";
+  ctx.textAlign = "right";
+  ctx.font = `500 ${Math.max(13, Math.round(bottomH * 0.26))}px system-ui, sans-serif`;
+  ctx.fillText(clock(), frame.width - bw - 4, pad.height + bw + Math.round(bottomH * 0.62));
+  frame.toBlob((b) => {
     if (!b) return tell("暂未能保存");
     let a = document.createElement("a");
     a.href = URL.createObjectURL(b);
-    a.download = "柚灯里-" + name + ".png";
+    a.download = "柚灯里-拍立得-" + name + ".png";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     state.photos.push(name);
     save();
-    tell("照片已交给浏览器保存");
+    tell("拍立得照片已保存！");
   });
 }

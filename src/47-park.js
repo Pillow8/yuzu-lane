@@ -1072,12 +1072,18 @@ function animalPark() {
     owl.happyUntil = elapsed + 4.5;
     fx("bell");
     const first = logFauna("gugu");
-    const evening = state.time >= 16.5 && state.time < 20.5;
-    const tip = evening
-      ? "咕咕悄悄说：傍晚小猪「猪皮」正溜达在 16 号门前陪橘猫柚皮贴贴呢！"
-      : state.weather === 1
-        ? "咕咕眨眨眼：下雨天大象「踩踩背」会回木棚甩水珠，猪皮还会戴上小荷叶帽！"
-        : "咕咕压低声音：走上南园 2.2 米木栈台，就能和长颈鹿「高高」面对面平视！";
+    const f = state.fauna || {}, spCount = (state.sprites || []).length;
+    const tip = state.wish && state.wishDay === state.day
+      ? `咕咕轻声说：我看见你刚才对流星许了「${state.wish}」，明早别忘了看回音！`
+      : f.caicaibei && !f.zhupi
+        ? "咕咕眨眨眼：听说你刚找踩踩背松过肩？南园草坪上小猪猪皮也在等你一起散步呢！"
+        : spCount > 0 && spCount < 12
+          ? `咕咕压低声音：你已经偶遇 ${spCount} 只小柚子精灵啦，全城一共藏着 12 只哦！`
+          : state.time >= 16.5 && state.time < 20.5
+            ? "咕咕悄悄说：傍晚小猪猪皮正在 16 号陪柚皮贴贴，白沙渡口还有街头吉他手弹唱！"
+            : state.day % 7 === 0
+              ? "咕咕兴奋扑棱翅膀：今天是周日！上午踩踩背会走出大门沿电车大道巡游！"
+              : "咕咕压低声音：晴朗夜晚站上 2.2 米长颈鹿高台，能看到流星划过白沙河哦！";
     tell((first ? "结识猫头鹰「咕咕」！" : "") + tip);
   }, 3.0);
 
@@ -1142,17 +1148,18 @@ function interactPig() {
       : "粉扑扑的小猪猪皮系着青绿领巾，摇着螺旋小尾巴仰头看你。",
     [
       [
-        "摸摸猪皮并喊它一起散步",
+        "摸摸猪皮并喊它当散步搭子",
         () => {
           pig.happyUntil = elapsed + 3.2;
-          pig.followUntil = elapsed + 45;
+          pig.followUntil = elapsed + 180;
           pose("wave", 1.8);
           fx("cat");
           const first = logFauna("zhupi");
-          tell(first ? "结识自由小猪「猪皮」！它哼唧着跟在你身后散步了。" : "猪皮哼唧两声原地转圈，颠颠地跟在你身后！");
+          tell(first ? "结识自由小猪「猪皮」！它会当你的散步搭子一路跟着你！" : "猪皮哼唧两声原地转圈，开心地当起你的散步搭子！");
           exit();
         },
       ],
+      ...(elapsed < pig.followUntil ? [["让猪皮先自己去玩一会儿", () => { pig.followUntil = 0; tell("猪皮摇摇尾巴，慢悠悠回草坪玩去了。"); exit(); }]] : []),
       [
         feedName ? `喂它一块 ${feedName}（余 ${state.item[feedName]}）` : "给它挠挠小肚皮",
         () => {
@@ -1237,9 +1244,15 @@ function tickPark(dt) {
     flamingos, platypus, penguins, panda, redPanda, lemur, deer, fawn, kiwi, owl, steam,
   } = parkState;
 
-  // 1. 大象踩踩背
+  // 1. 大象踩踩背（每第 7 天上午 9:00-11:30 开启周日主街慢巡游！）
+  const parade = state.day % 7 === 0 && state.time >= 9 && state.time < 11.5 && !rain;
   let ex = 38.2 + sin(t * 0.24) * 1.9, ez = 14.8 + cos(t * 0.19) * 1.5;
   if (t < elephant.massageUntil) { ex = 39.0; ez = 16.4; }
+  else if (parade) {
+    const pAng = t * 0.14;
+    ex = 52 + sin(pAng) * 26;
+    ez = 4.2;
+  }
   else if (rain) { ex = 35.2; ez = 11.0; }
   else if (night && t >= elephant.happyUntil) { ex = 35.6; ez = 11.4; }
   const elMove = moveAnimal(elephant, ex, ez, 1.35, dt);

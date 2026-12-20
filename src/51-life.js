@@ -242,11 +242,21 @@ function sounds() {
     }
   }
   if (t > musicTick) {
-    let seq = [0, 7, 12, 14, 16, 7, 4, 2, 0, 4, 11, 7, -3, 2, 4, 7],
-      n = seq[bit++ % 16];
-    musicTick = t + (bit % 4 === 0 ? 2.4 : 0.84);
-    note((state.time >= 18 ? 174.61 : 196) * 2 ** (n / 12), 1.88, 0.36, 1);
-    if (bit % 4 === 1) note(98, 2.44, 0.29, 1, "triangle");
+    // 24 小时分时段 lo-fi 小调：清晨清亮 / 午后温暖大七 / 黄昏夕阳小调 / 蓝夜八音盒
+    const hr = state.time;
+    const slot = hr >= 5 && hr < 9 ? 0 : hr >= 9 && hr < 17 ? 1 : hr >= 17 && hr < 20 ? 2 : 3;
+    const scales = [
+      [0, 4, 7, 12, 14, 16, 12, 7, 4, 7, 9, 12, 7, 4, 2, 0],     // 清晨清亮五声
+      [0, 7, 12, 14, 16, 7, 4, 2, 0, 4, 11, 7, -3, 2, 4, 7],     // 午后温暖大七
+      [0, 3, 7, 10, 12, 10, 7, 5, 3, 7, 10, 14, 10, 7, 3, 0],    // 黄昏夕阳小调
+      [12, 7, 4, 0, 7, 11, 12, 16, 14, 11, 7, 4, 2, 7, 11, 12],  // 蓝夜八音盒
+    ];
+    const roots = [220, 196, 174.61, 164.81];
+    const n = scales[slot][bit++ % 16];
+    const slow = (typeof zenMode !== "undefined" && zenMode) || (aboard && onboard);
+    musicTick = t + (bit % 4 === 0 ? (slow ? 2.8 : 2.3) : (slow ? 1.05 : 0.84));
+    note(roots[slot] * 2 ** (n / 12), slot === 3 ? 2.3 : 1.88, slot === 3 ? 0.28 : 0.34, 1, slot === 3 ? "sine" : "triangle");
+    if (bit % 4 === 1) note(roots[slot] * 0.5, 2.5, 0.25, 1, "triangle");
   }
 }
 for (let k of ["pointerdown", "keydown"])
@@ -416,6 +426,25 @@ function neighbourhoodSound() {
       }
     }
   let n = zone(a.x, a.z);
+  // 动物园专属生态声景：林间清脆鸟鸣与微风
+  if (!state.layer && a.x >= 28 && a.x <= 76 && a.z >= -32 && a.z <= 38) {
+    if (state.time >= 5 && state.time < 20) {
+      const chirp = 1950 + (Math.floor(elapsed * 7) % 5) * 210;
+      note(chirp, 0.09, 0.036, 0, "sine", 0, chirp * 1.18);
+      note(chirp * 1.12, 0.11, 0.028, 0, "sine", 0.13, chirp * 0.96);
+    } else {
+      note(440, 0.24, 0.032, 0, "sine", 0, 392);
+    }
+  }
+  // 靠近街头艺人时混入柔和吉他分解和弦
+  if (typeof buskerPos !== "undefined" && buskerPos && !state.layer) {
+    const bd = hypot(a.x - buskerPos[0], a.z - buskerPos[1]);
+    if (bd < 18) {
+      const gain = 0.065 * (1 - bd / 18);
+      const chord = [261.6, 329.6, 392, 493.9];
+      chord.forEach((hz, idx) => note(hz, 0.55, gain, 1, "triangle", idx * 0.16));
+    }
+  }
   if (n >= 14 && state.time > 6 && state.time < 21) {
     let hz = [311, 392, 740, 587, 220, 165, 466, 523, 659][n - 14];
     note(hz, 0.16, 0.028, 0, n % 2 ? "sine" : "triangle", 0.07, hz * 0.94);

@@ -22,9 +22,12 @@ if (touchLane) {
   const jumpButton=addButton('跳','Space')
   const extra=addButton('更多','extra')
   extra.onclick=()=>{
-    panel('街巷随身栏','左手拖动圆盘行走，推到底跑步。右手滑动画面转向，双指缩放。点底部提示进门、聊天或乘车。骑行时上下加减速，左右转向。',[
-      ['灯下议事','Y'],['背包','B'],['街坊手账','J'],['全景','M'],['声音','L'],['挥手 / 车铃','G'],['城市研究','U'],['地下剖面','X'],['拍照','P'],['时间','T']
-    ].map(([t,k])=>[t,()=>tapKey('Key'+k)]))
+    panel('街巷随身栏','左手拖动圆盘行走，推到底跑步。右手滑动画面转向，双指缩放。点底部提示进门、聊天或乘车，点击弹窗外空白处可快速关闭。',[
+      ...([['灯下议事','Y'],['背包','B'],['街坊手账','J'],['全景','M'],['声音','L'],['挥手 / 车铃','G'],['城市研究','U'],['地下剖面','X'],['拍照','P'],['时间','T']].map(([t,k])=>[t,()=>tapKey('Key'+k)])),
+      ['🐾 生物手账',()=>faunaBook()],
+      [state.comfort?'防晕舒适模式：已开启':'开启防晕舒适模式',()=>{state.comfort=!state.comfort;invalidateCamera();save();redraw();tell(state.comfort?'已开启防晕舒适模式':'已关闭防晕舒适模式');exit()}],
+      ['净屏观景',()=>{exit();tapKey('KeyH')}]
+    ])
   }
   const layout=()=>{
     indoor.hidden=!state.inRoom

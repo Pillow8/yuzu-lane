@@ -20,13 +20,14 @@
 .touchLane dialog p,.touchLane .prose{font-size:14px;line-height:1.6}
 .touchLane dialog .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 #stick,#thumb,#actions{position:absolute;bottom:var(--bottom);pointer-events:auto}
-#stick{left:var(--left);width:var(--size);height:var(--size);display:grid;place-items:center;border-radius:50%;background:#153f3e65;border:2px solid #fff8dc99;touch-action:none}
+#stick{left:var(--left);width:var(--size);height:var(--size);display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,transparent 54%,#fff8dc1a 56%,transparent 59%),linear-gradient(0deg,transparent 48%,#fff8dc26 50%,transparent 52%),linear-gradient(90deg,transparent 48%,#fff8dc26 50%,transparent 52%),#153f3e68;border:2px solid #fff8dc9e;box-shadow:0 6px 20px #152b2944,inset 0 0 12px #ffffff1c;touch-action:none}
 #stick i{width:40%;height:40%;background:#fff4ceea;box-shadow:0 2px 8px #3822114d;border-radius:50%;border:4px solid #e4a652}
 #thumb{right:var(--right);display:grid;grid-template-columns:repeat(2,58px);gap:6px}
 #thumb button{justify-content:center;background:#173f3dea;color:#fff4d9;padding:8px 4px}
 #thumb [data-code=extra]:nth-child(odd of button:not([hidden])){grid-column:span 2}
 #actions{right:var(--right);bottom:calc(var(--bottom) + 142px);display:flex;flex-direction:column;align-items:flex-end;gap:5px;pointer-events:none}
-#actions button{background:#fff2cd;color:#1d423a;border:2px solid #e1ae64;min-width:80px;max-width:min(42vw,235px);padding:6px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#actions button{background:#fff2cd;color:#1d423a;border:2px solid #e1ae64;min-width:80px;max-width:min(42vw,235px);padding:6px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;box-shadow:0 4px 14px #24190c33}
+.touchLane #cabinFrame{border-width:10px}
 .touchLane #prompt{bottom:calc(var(--bottom) + 146px);max-width:48vw}
 @media(max-height:460px) and (orientation:landscape){
   #actions{flex-direction:row;max-width:48vw;flex-wrap:wrap;justify-content:flex-end}

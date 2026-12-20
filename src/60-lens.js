@@ -189,10 +189,16 @@ function frame(dt = 0) {
     h = 1.11;
   }
   if (first) {
-    h = hero.position.y + (ride ? 1.69 : 1.397);
+    // 第一人称保持水平眼睛高度，不随跳跃上下弹跳（显著减少晕 3D）
+    const baseGround = room
+      ? 0.072
+      : (state.layer ? levels[state.layer] : footY(state.x, state.z)) + 0.081;
+    h = baseGround + (ride ? 1.69 : 1.397);
     d = 0.003;
     b = camera.tilt;
-    fov = 67 + portrait * (room ? 6 : 9);
+    fov = state.comfort
+      ? 58 + portrait * (room ? 5 : 7)
+      : 67 + portrait * (room ? 6 : 9);
   }
   if (aboard && !vista) {
     x = aboard.x;
@@ -201,7 +207,7 @@ function frame(dt = 0) {
     d = 1.9 * camera.zoom;
     b = clamp(camera.tilt, 0.24, 1.19);
     first = false;
-    fov = 44 + portrait * 8;
+    fov = (state.comfort ? 38 : 44) + portrait * 7;
   }
   if (aboard && onboard) {
     first = true;
@@ -209,7 +215,8 @@ function frame(dt = 0) {
     b = clamp(camera.tilt - 0.22, -0.45, 0.54);
     h = levels[state.layer] + aboard.root.position.y + 1.98;
     a = camera.yaw + aboard.root.rotation.y;
-    fov = 81;
+    // 收窄车厢视野角防止横向眩晕，配合静止车窗框参照
+    fov = state.comfort ? 58 : 68;
   }
   if (slice) {
     x = 0;
@@ -221,13 +228,20 @@ function frame(dt = 0) {
     fov = 37;
   }
 
+  // 发呆模式：坐长椅静默 8 秒后缓慢环绕观景
+  if (typeof zenMode !== "undefined" && zenMode && seat && !first && !vista && !slice && !lens) {
+    a += zenOrbit;
+    b = mix(b, 0.42, 0.35);
+    d = max(d, 10.5);
+  }
   const follow = !first && !aboard && !lens && !vista && !slice;
   const previous = dt > 0 && follow && framing?.mode === mode ? framing : null;
   const limit = { distance: d, tilt: -Infinity };
   const wallsNear = follow && !room && !state.layer && mode === 0;
   if (wallsNear) wallLimit(x, z, a, limit);
   if (previous) {
-    const k = 1 - Math.exp(-dt * 16);
+    const rate = state.comfort ? 11 : 16;
+    const k = 1 - Math.exp(-dt * rate);
     x = mix(previous.x, x, k);
     z = mix(previous.z, z, k);
     h = mix(previous.h, h, k);
@@ -235,11 +249,31 @@ function frame(dt = 0) {
     a = previous.a + atan2(sin(arc), cos(arc)) * k;
     b = mix(previous.b, b, k);
     if (wallsNear) wallLimit(x, z, a, limit);
-    // Only the outward motion lags. A tighter safety cap wins on this frame.
-    d = min(limit.distance, mix(previous.d, limit.distance, 1 - Math.exp(-dt * 6)));
+    // 舒适模式下靠墙缩近也带柔和缓动，避免视角突发跳缩；普通模式维持即时安全缩近
+    const inRate = state.comfort ? 1 - Math.exp(-dt * 12) : 1;
+    const outRate = 1 - Math.exp(-dt * 6);
+    d = limit.distance < previous.d
+      ? mix(previous.d, limit.distance, inRate)
+      : mix(previous.d, limit.distance, outRate);
   } else d = limit.distance;
   b = max(b, limit.tilt);
   framing = follow ? { mode, x, z, h, a, b, d } : null;
+  // 车厢防晕窗框 & 舒适模式动态微暗角
+  const cf = $("cabinFrame");
+  if (cf) {
+    const showFrame = !!(aboard && onboard && !vista && !lens);
+    if (cf.hidden === showFrame) cf.hidden = !showFrame;
+  }
+  const vig = $("vignette");
+  if (vig) {
+    const movingFast = state.comfort && !vista && !slice && !lens && (
+      ride && abs(pace) > 2.5 ||
+      (held.has("ShiftLeft") || held.has("ShiftRight") || joy.run) && (held.size > 0 || joy.active) ||
+      (aboard && onboard)
+    );
+    const targetOp = movingFast ? "0.34" : "0";
+    if (vig.style.opacity !== targetOp) vig.style.opacity = targetOp;
+  }
 
   let height = d * sin(b);
   at(cam, x + sin(a) * d * cos(b), h + height, z + cos(a) * d * cos(b));

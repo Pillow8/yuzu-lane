@@ -385,7 +385,7 @@ function testPage(dir, mobile) {
     "\n" +
     hooks;
   const js = esbuild.buildSync({
-    stdin: { contents, resolveDir: path.resolve("logs") },
+    stdin: { contents, resolveDir: path.resolve("src") },
     bundle: true,
     write: false,
     minify: true,
