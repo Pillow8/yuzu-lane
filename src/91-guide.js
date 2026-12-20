@@ -171,7 +171,8 @@ function homeCoord(keyword) {
   return h ? [h[1], h[2]] : null;
 }
 const miniLandmarks = [
-  ["动物园", PARK_X, PARK_Z, "#3e9b5c"],
+  ["动物园·南", PARK_X, PARK_Z, "#3e9b5c"],
+  ["动物园·北", NORTH_PARK_X, NORTH_PARK_Z, "#2f8254"],
   ["16号", -145, -22, "#d85d3f"],
   ["夜市", ...(homeCoord("万语晚市") || [137, -26]), "#df8630"],
   ["旧书屋", ...(homeCoord("旧书屋") || [-130, -108]), "#8d5837"],
@@ -189,7 +190,7 @@ const miniLandmarksSvg = miniLandmarks
   )
   .join("");
 miniOpen.innerHTML = `<svg id="miniSvg" viewBox="-196 -196 392 368" aria-hidden="true">
-  <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="7" width="36" height="18.5" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/></g>
+  <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/><rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/></g>
   <g id="miniRoutes">${miniRoutesSvg}</g>
   <g id="miniPolicy" stroke-linecap="round">
     <path id="miniGate" d="M-146 -39h14" stroke-width="7"/>
@@ -255,8 +256,9 @@ function updateMini() {
   attr(miniSvg, "viewBox", `${vx.toFixed(1)} ${vz.toFixed(1)} ${vw} ${vh}`);
   attr($("miniPlayer"), "transform", pos(x,z) + ` rotate(${-actualYaw * 180 / P})`);
   const g = state.goal;
-  const nearPark = hypot(x - PARK_X, z - PARK_Z) < 22;
-  const infoText = (nearPark ? "柚灯动物园" : zones[zone(x, z)]) +
+  const inSouth = x >= 29 && x <= 75 && z >= 5 && z <= 37;
+  const inNorth = x >= 29 && x <= 75 && z >= -31 && z <= -9;
+  const infoText = (inSouth ? "柚灯动物园 · 南园" : inNorth ? "柚灯动物园 · 北园" : zones[zone(x, z)]) +
     (g ? ` → ${g.name} ${Math.round(hypot(g.x - x, g.z - z))}m` : "");
   if (miniInfo.textContent !== infoText) miniInfo.textContent = infoText;
   const marker = $("miniGoal");
@@ -343,13 +345,18 @@ function guide() {
       (g ? "目标　" + g.name : "") +
       "</p>" +
       svg +
-      '<h3>🐾 柚灯动物园与萌宠</h3><div class="tiles">' +
-      route("柚灯动物园 · 南门", PARK_X, 25.5) +
-      route("🐘 大象 · 踩踩背", ...faunaPosition("caicaibei")) +
-      route("🐷 小猪 · 猪皮", ...faunaPosition("zhupi")) +
-      route("🦫 水豚 · 柚墩墩", ...faunaPosition("youdun")) +
-      route("🦌 梅花鹿 · 苔苔", ...faunaPosition("taitai")) +
-      '<button id="openFauna">📖 打开生物手账</button>' +
+      '<h3>🐾 柚灯立体动物园（南北双园 · 18 伙伴）</h3><div class="tiles">' +
+      route("🌳 南园主门 · 草原与水泽", 52, 35.4) +
+      route("🎋 北园主门 · 竹林与奇珍", 52, -9.8) +
+      route("🐘 踩踩背（亚洲象）", ...faunaPosition("caicaibei")) +
+      route("🦒 高高（长颈鹿高台）", ...faunaPosition("gaogao")) +
+      route("🐷 猪皮（自由小猪）", ...faunaPosition("zhupi")) +
+      route("🐼 团团（中国大熊猫）", ...faunaPosition("tuantuan")) +
+      route("🇲🇬 条条（环尾狐猴）", ...faunaPosition("tiaotiao")) +
+      route("🇳🇿 毛猕猴（奇异鸟）", ...faunaPosition("kiwi")) +
+      route("🇦🇺 平平（鸭嘴兽）", ...faunaPosition("pingping")) +
+      route("🇦🇶 摇摇晃晃（冰岩企鹅）", ...faunaPosition("penguins")) +
+      '<button id="openFauna">📖 打开全部 18 种生物手账</button>' +
       "</div>" +
       "<details><summary>街坊小事 · " +
       Object.keys(state.visitedStalls).length +
@@ -384,7 +391,7 @@ function guide() {
       route("夜市", 125, -31) +
 
       route("摸摸柚皮", -147, -20) +
-      route("坐在树下", 53.8, 26.2) +
+      route("坐在树下", 58.5, 35.8) +
       route("西埠 · 船工灶", -146, 38) +
       '</div><h3>散步签</h3><div class="tiles">' +
       strolls

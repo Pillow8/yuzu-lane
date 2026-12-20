@@ -32,7 +32,11 @@ function groundY(x, z) {
   );
 }
 function footY(x, z) {
-  return groundY(x, z) + (state.upper && abs(z + 148) < 2.12 ? pierY(x) : 0);
+  return (
+    groundY(x, z) +
+    (state.upper && abs(z + 148) < 2.12 ? pierY(x) : 0) +
+    (typeof parkDeckY === "function" ? parkDeckY(x, z) : 0)
+  );
 }
 // Subdivide horizontal ribbons at grade breaks; rigid furniture remains plumb.
 function drape(p) {

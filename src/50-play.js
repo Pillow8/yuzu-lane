@@ -329,11 +329,11 @@ action(-147, -19.89, "摸摸柚皮", () => {
   fx("cat");
   tell("柚皮眯起眼，咕噜咕噜。");
 });
-bench(cell(53.8, 26.2), 53.8, 26.2);
-action(53.8, 26.2, "坐在树下", () => {
+bench(cell(58.5, 35.8), 58.5, 35.8);
+action(58.5, 35.8, "坐在树下", () => {
   seat = true;
-  state.x = 53.8;
-  state.z = 26.15;
+  state.x = 58.5;
+  state.z = 35.75;
   state.facing = 0;
   pose("sit", 10000);
 });
