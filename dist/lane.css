@@ -405,9 +405,17 @@ dialog h3{color:#985238}
   pointer-events: auto;
   touch-action: manipulation;
 }
-#miniOpen { width: clamp(130px, 14vw, 192px); padding: 5px; border-radius: 19px; background: #fff9e8 }
-#miniOpen svg { display: block; width: 100%; border-radius: 14px; overflow: hidden }
-#miniToggle { background: #214b43e8; color: #fff6dc; padding: 6px 13px; font-size: 12px }
+#miniOpen { width: clamp(166px, 16vw, 220px); padding: 5px; border-radius: 19px; background: #fff9e8f5; border: 1px solid #f0dca8 }
+#miniOpen svg { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden; background: #f8e7c5 }
+#miniOpen .mm-zone { text-anchor: middle; font: 700 7.4px system-ui, "PingFang SC", sans-serif; fill: #2b443b; paint-order: stroke; stroke: #fff8e6; stroke-width: 2.2px; stroke-linejoin: round }
+#miniOpen .mm-river { text-anchor: middle; font: 700 7.5px system-ui, "PingFang SC", sans-serif; fill: #195663; paint-order: stroke; stroke: #d7f2f5; stroke-width: 2px }
+#miniOpen .mm-lm { text-anchor: middle; font: 800 7.6px system-ui, "PingFang SC", sans-serif; fill: #253d35; paint-order: stroke; stroke: #fffaf0; stroke-width: 2.4px; stroke-linejoin: round }
+#miniOpen.full .mm-zone { font-size: 13px; stroke-width: 3.4px }
+#miniOpen.full .mm-lm { display: none }
+#miniInfo { font-size: 12px; font-weight: 700; color: #26483e; background: #fff9e8eb; padding: 4px 11px; border-radius: 14px; box-shadow: 0 2px 8px #3125111f; max-width: clamp(166px, 16vw, 220px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.miniTools { display: flex; gap: 5px; align-items: center }
+#miniToggle, #miniZoom { background: #214b43e8; color: #fff6dc; padding: 6px 12px; font-size: 12px }
+#miniZoom { background: #fff6dce8; color: #214b43 }
 #miniToggle::before { content: "＋" }
 #miniToggle[aria-expanded=true]::before { content: "−" }
 #toast { max-width: min(52vw, 590px) }

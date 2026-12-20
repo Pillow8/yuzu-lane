@@ -14,7 +14,7 @@ const src = fs
   .join("");
 function bundle(contents) {
   return esbuild.buildSync({
-    stdin: { contents, resolveDir: path.resolve("logs"), sourcefile: "scene.js" },
+    stdin: { contents, resolveDir: path.resolve("src"), sourcefile: "scene.js" },
     bundle: true,
     write: false,
     minify: true,

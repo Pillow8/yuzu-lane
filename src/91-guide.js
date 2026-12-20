@@ -148,29 +148,72 @@ function clearClosedGoal() {
   }
 }
 clearClosedGoal();
-const mini = $("minimap"), miniOpen = $("miniOpen"), miniToggle = $("miniToggle");
-miniOpen.innerHTML = `<svg viewBox="-196 -196 392 368" aria-hidden="true">
-  <g id="miniBase">${mapBase}${mapBlocks()}</g>
+const mini = $("minimap"),
+  miniOpen = $("miniOpen"),
+  miniToggle = $("miniToggle"),
+  miniZoomBtn = $("miniZoom"),
+  miniInfo = $("miniInfo");
+const miniRoutesSvg = ways
+  .map(
+    (l, j) =>
+      `<path fill="none" stroke="${["#228476", "#e78443", "#436284", "#913a66"][j]}" stroke-width="2.6" stroke-opacity=".75" stroke-dasharray="${j === 3 ? "5 3" : ""}" d="${["M-148 0H170", "M174 40H23V44H174", "M19 70L42 96", "M-32 48H32"][j]}"/>`,
+  )
+  .join("");
+const miniLabelsSvg = atlasBoxes
+  .map(({ place: p, x, z, w, h }) => {
+    const short = p.name.length > 5 ? p.name.slice(0, 4) : p.name;
+    return `<text class="mm-zone" x="${(x + w / 2).toFixed(1)}" y="${(z + h / 2 + 3).toFixed(1)}">${short}</text>`;
+  })
+  .join("") +
+  '<text class="mm-river" x="-118" y="86">白沙河</text><text class="mm-river" x="118" y="86">白沙河</text>';
+function homeCoord(keyword) {
+  const h = homes.find(([name]) => name.includes(keyword));
+  return h ? [h[1], h[2]] : null;
+}
+const miniLandmarks = [
+  ["动物园", PARK_X, PARK_Z, "#3e9b5c"],
+  ["16号", -145, -22, "#d85d3f"],
+  ["夜市", ...(homeCoord("万语晚市") || [137, -26]), "#df8630"],
+  ["旧书屋", ...(homeCoord("旧书屋") || [-130, -108]), "#8d5837"],
+  ["图书馆", ...(homeCoord("图书馆") || [61, -118]), "#40718a"],
+  ["诊所", ...(homeCoord("诊所") || [119, 149]), "#c64c5d"],
+  ["版画室", ...(homeCoord("版画室") || [-139, -94]), "#7e5194"],
+  ["咖啡", ...(homeCoord("南风咖啡") || [-130, -25]), "#2f7872"],
+  ["M1地铁", 26.5, 32, "#913a66"],
+  ["白沙渡", 19, 70, "#3a6ea5"],
+];
+const miniLandmarksSvg = miniLandmarks
+  .map(
+    ([label, lx, lz, col]) =>
+      `<g transform="translate(${lx} ${lz})"><circle r="4.6" fill="${col}" stroke="#fff" stroke-width="1.6"/><text class="mm-lm" y="-7.5">${label}</text></g>`,
+  )
+  .join("");
+miniOpen.innerHTML = `<svg id="miniSvg" viewBox="-196 -196 392 368" aria-hidden="true">
+  <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="7" width="36" height="18.5" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/></g>
+  <g id="miniRoutes">${miniRoutesSvg}</g>
   <g id="miniPolicy" stroke-linecap="round">
     <path id="miniGate" d="M-146 -39h14" stroke-width="7"/>
     <path id="miniBridge" d="M-10 67v32" stroke="#fff7cd" stroke-width="7"/>
   </g>
   <g id="miniStops">${ways.map(l => mapStops(l)).join("")}</g>
-  <g id="miniHomes" fill="#ffca43" stroke="#815120" stroke-width="1.8">
-    ${homes.map(([,x,z],i) => `<circle data-home="${i}" cx="${x}" cy="${z}" r="4.4"/>`).join("")}
+  <g id="miniHomes" fill="#ffca43" stroke="#815120" stroke-width="1.5">
+    ${homes.map(([,x,z],i) => `<circle data-home="${i}" cx="${x}" cy="${z}" r="3.4"/>`).join("")}
   </g>
-  <g id="miniPeople" fill="#245e58" stroke="#ffffec" stroke-width="1.8">
-    ${npc.map(n => `<circle r="5"><title>${who(n.id)}</title></circle>`).join("")}
+  <g id="miniLabels">${miniLabelsSvg}</g>
+  <g id="miniLandmarks">${miniLandmarksSvg}</g>
+  <g id="miniPeople" fill="#245e58" stroke="#ffffec" stroke-width="1.6">
+    ${npc.map(n => `<circle r="4.2"><title>${who(n.id)}</title></circle>`).join("")}
   </g>
-  <g id="miniGoal" fill="#a33566" stroke="white" stroke-width="3">
-    <circle r="10" fill="none" stroke="#a33566" stroke-width="5"/>
-    <path d="M0 -13L10 9L0 5L-10 9Z"/>
+  <g id="miniGoal" fill="#a33566" stroke="white" stroke-width="2.4">
+    <circle r="8.5" fill="none" stroke="#a33566" stroke-width="4"/>
+    <path d="M0 -11L8.5 7.5L0 4L-8.5 7.5Z"/>
   </g>
   <g id="miniPlayer">
-    <path d="M0 0L-27 -41Q0 -57 27 -41Z" fill="#d4432f" fill-opacity=".45" stroke="#fff4dc" stroke-width="2"/>
-    <circle r="9" fill="#d4432f" stroke="#fff" stroke-width="4"/>
+    <path d="M0 0L-21 -32Q0 -44 21 -32Z" fill="#d4432f" fill-opacity=".42" stroke="#fff4dc" stroke-width="1.8"/>
+    <circle r="6.8" fill="#d4432f" stroke="#fff" stroke-width="3"/>
   </g>
 </svg>`;
+const miniSvg = $("miniSvg");
 const miniDots = [...$("miniPeople").children];
 let miniMask = -1;
 function attr(node, key, value) {
@@ -181,9 +224,14 @@ function updateMini() {
   if (mini.hidden !== hide) mini.hidden = hide;
   if (hide) return;
   if (miniOpen.hidden === state.miniMap) miniOpen.hidden = !state.miniMap;
+  if (miniZoomBtn.hidden === state.miniMap) miniZoomBtn.hidden = !state.miniMap;
+  if (miniInfo.hidden === state.miniMap) miniInfo.hidden = !state.miniMap;
   attr(miniToggle, "aria-expanded", state.miniMap);
-  const label = state.miniMap ? "收起地图" : "小地图";
+  const label = state.miniMap ? "收起" : "小地图";
   if (miniToggle.textContent !== label) miniToggle.textContent = label;
+  const zLabel = state.miniZoom ? "全城" : "放大";
+  if (miniZoomBtn.textContent !== zLabel) miniZoomBtn.textContent = zLabel;
+  miniOpen.classList.toggle("full", !state.miniZoom);
   if (!state.miniMap) return;
   if (miniMask !== state.mask) {
     miniMask = state.mask;
@@ -197,15 +245,30 @@ function updateMini() {
     attr(miniDots[n.id], "transform", pos(x,z));
   }
   const { x, z } = aboard || state;
+  let vx = -196, vz = -196, vw = 392, vh = 368;
+  if (state.miniZoom) {
+    const half = 76;
+    vw = vh = half * 2;
+    vx = clamp(x - half, -196, 196 - vw);
+    vz = clamp(z - half, -196, 172 - vh);
+  }
+  attr(miniSvg, "viewBox", `${vx.toFixed(1)} ${vz.toFixed(1)} ${vw} ${vh}`);
   attr($("miniPlayer"), "transform", pos(x,z) + ` rotate(${-actualYaw * 180 / P})`);
-  const g = state.goal, marker = $("miniGoal");
+  const g = state.goal;
+  const nearPark = hypot(x - PARK_X, z - PARK_Z) < 22;
+  const infoText = (nearPark ? "柚灯动物园" : zones[zone(x, z)]) +
+    (g ? ` → ${g.name} ${Math.round(hypot(g.x - x, g.z - z))}m` : "");
+  if (miniInfo.textContent !== infoText) miniInfo.textContent = infoText;
+  const marker = $("miniGoal");
   attr(marker, "display", g ? "inline" : "none");
   if (!g) return;
-  const edge = abs(g.x) > 192 || g.z < -192 || g.z > 168;
+  const padIn = state.miniZoom ? 10 : 12;
+  const minX = vx + padIn, maxX = vx + vw - padIn, minZ = vz + padIn, maxZ = vz + vh - padIn;
+  const edge = g.x < minX || g.x > maxX || g.z < minZ || g.z > maxZ;
   attr(marker.firstElementChild, "display", edge ? "none" : "inline");
   attr(marker.lastElementChild, "display", edge ? "inline" : "none");
   const angle = atan2(g.x - x, z - g.z) * 180 / P;
-  attr(marker, "transform", edge ? pos(clamp(g.x,-180,180),clamp(g.z,-180,156)) + ` rotate(${angle})` : pos(g.x,g.z));
+  attr(marker, "transform", edge ? pos(clamp(g.x, minX, maxX), clamp(g.z, minZ, maxZ)) + ` rotate(${angle})` : pos(g.x, g.z));
 }
 for (const type of ["pointerdown","pointerup","click"])
   mini.addEventListener(type, e => e.stopPropagation());
@@ -215,6 +278,11 @@ mini.addEventListener("keydown", e => {
 miniOpen.onclick = guide;
 miniToggle.onclick = () => {
   state.miniMap = !state.miniMap;
+  updateMini();
+  save();
+};
+miniZoomBtn.onclick = () => {
+  state.miniZoom = !state.miniZoom;
   updateMini();
   save();
 };
@@ -275,6 +343,14 @@ function guide() {
       (g ? "目标　" + g.name : "") +
       "</p>" +
       svg +
+      '<h3>🐾 柚灯动物园与萌宠</h3><div class="tiles">' +
+      route("柚灯动物园 · 南门", PARK_X, 25.5) +
+      route("🐘 大象 · 踩踩背", ...faunaPosition("caicaibei")) +
+      route("🐷 小猪 · 猪皮", ...faunaPosition("zhupi")) +
+      route("🦫 水豚 · 柚墩墩", ...faunaPosition("youdun")) +
+      route("🦌 梅花鹿 · 苔苔", ...faunaPosition("taitai")) +
+      '<button id="openFauna">📖 打开生物手账</button>' +
+      "</div>" +
       "<details><summary>街坊小事 · " +
       Object.keys(state.visitedStalls).length +
       ' / 23</summary><div class="tiles">' +
@@ -308,7 +384,7 @@ function guide() {
       route("夜市", 125, -31) +
 
       route("摸摸柚皮", -147, -20) +
-      route("坐在树下", 49, 26) +
+      route("坐在树下", 53.8, 26.2) +
       route("西埠 · 船工灶", -146, 38) +
       '</div><h3>散步签</h3><div class="tiles">' +
       strolls
@@ -321,6 +397,7 @@ function guide() {
       "</div>",
   );
   paper.scrollTop = 0;
+  if ($("openFauna")) $("openFauna").onclick = faunaBook;
   paper.querySelectorAll("[data-tour]").forEach(
     (el) =>
       (el.onclick = () => {
@@ -445,4 +522,5 @@ function survey(i) {
     .querySelectorAll("[data-place]")
     .forEach((a) => (a.onclick = () => survey(+a.dataset.place)));
   paper.scrollTop = 0;
+  if ($("openFauna")) $("openFauna").onclick = faunaBook;
 }

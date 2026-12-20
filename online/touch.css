@@ -51,9 +51,15 @@
   .touchLane #clock,.touchLane #purse{padding:5px;font-size:10px}
 }
 .touchLane #minimap{left:var(--left);top:calc(max(10px,env(safe-area-inset-top)) + 54px);gap:4px}
-.touchLane #miniOpen{width:96px;padding:3px;border-radius:14px}
-.touchLane #miniToggle{padding:5px 10px;font-size:12px;min-height:34px}
+.touchLane #miniOpen{width:112px;padding:3px;border-radius:14px}
+.touchLane #miniInfo{font-size:11px;padding:3px 8px;max-width:112px}
+.touchLane #miniToggle,.touchLane #miniZoom{padding:5px 9px;font-size:11px;min-height:32px}
+@media(max-width:365px){
+  .touchLane #miniOpen{width:92px}
+  .touchLane #miniInfo{max-width:92px}
+}
 @media(max-height:350px){
-  .touchLane #miniOpen{width:76px}
+  .touchLane #miniOpen{width:80px}
+  .touchLane #miniInfo{display:none}
   .touchLane #minimap{gap:2px}
 }

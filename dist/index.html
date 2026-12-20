@@ -23,8 +23,12 @@
         </button>
       </header>
       <aside id="minimap" aria-label="实时小地图" hidden>
-        <button id="miniOpen" aria-label="展开大地图" title="展开大地图 N"></button>
-        <button id="miniToggle" aria-controls="miniOpen">小地图</button>
+        <button id="miniOpen" aria-label="展开大地图" title="点击展开全城导览 N"></button>
+        <div id="miniInfo" hidden></div>
+        <div class="miniTools">
+          <button id="miniToggle" aria-controls="miniOpen">小地图</button>
+          <button id="miniZoom" title="切换局部放大 / 全城鸟瞰" hidden>全城</button>
+        </div>
       </aside>
       <div id="toast" hidden></div>
       <div id="prompt" hidden></div>

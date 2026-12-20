@@ -218,10 +218,11 @@ function menu() {
       row(["低", "中", "高"], "q", null, state.quality) +
       "<br>" +
       row(["节能 30 FPS", "流畅 60 FPS"], "fps", null, state.eco ? 0 : 1) +
-      '<h3>从哪儿开始</h3><p>从床边走到印刷桌，印好卡片后投进门东的红邮筒。J 街坊，B 随身袋，R 看看屋里，T 天气，G 挥手或车铃，H 净屏，P 下载照片。</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
+      '<h3>从哪儿开始</h3><p>从床边走到印刷桌，印好卡片后投进门东的红邮筒。去中央动物园找大象踩踩背和小猪猪皮玩！J 街坊，B 随身袋，R 看看屋里，T 天气，G 挥手或车铃，H 净屏，P 下载照片。</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
   );
   $("slots5").onclick = slots5;
   $("nav").onclick = guide;
+  $("fauna").onclick = faunaBook;
   $("research").onclick = () => survey(zone());
   $("audio").onclick = audioMenu;
   $("return").onclick = () => {

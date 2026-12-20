@@ -1,6 +1,7 @@
 paving();
 cultures();
 districts();
+animalPark();
 interiors();
 infra();
 routes();
@@ -29,6 +30,8 @@ const def = () => ({
   camOutdoor: null,
   camIndoor: null,
   miniMap: !matchMedia("(pointer:coarse)").matches && !navigator.maxTouchPoints,
+  miniZoom: true,
+  fauna: {},
   rain: false,
   item: {},
   wallet: residents.map((a) => a.versions[0].balance),
@@ -81,8 +84,11 @@ function readSave(raw) {
         Array.isArray(f.stuff) && f.stuff.length === 4 &&
         f.stuff.every(a => a === null || (point(a) && Number.isInteger(a.r))) &&
         (!f.guest || (point(f.guest) && indexOfList(residents, f.guest.id))))) throw Error("无效的生活记录");
-  for (const k of ["camLock", "miniMap"])
+  for (const k of ["camLock", "miniMap", "miniZoom"])
     if (typeof out[k] !== "boolean") out[k] = defaults[k];
+  out.fauna = record(v.fauna)
+    ? Object.fromEntries(Object.entries(v.fauna).filter(([k, n]) => typeof k === "string" && Number.isSafeInteger(n) && n >= 0))
+    : {};
   for (const k of ["camOutdoor", "camIndoor"])
     out[k] = record(v[k]) ? cameraFields(v[k], out) : null;
   if (!Number.isFinite(out.facing)) out.facing = defaults.facing;
@@ -319,13 +325,15 @@ action(-147, -19.89, "摸摸柚皮", () => {
   pose("wave");
   kitty.happy = elapsed + 3;
   mark("摸猫");
+  logFauna("youpi");
   fx("cat");
   tell("柚皮眯起眼，咕噜咕噜。");
 });
-action(49, 26, "坐在树下", () => {
+bench(cell(53.8, 26.2), 53.8, 26.2);
+action(53.8, 26.2, "坐在树下", () => {
   seat = true;
-  state.x = 49;
-  state.z = 25.95;
+  state.x = 53.8;
+  state.z = 26.15;
   state.facing = 0;
   pose("sit", 10000);
 });
@@ -366,10 +374,11 @@ function options() {
   if (aboard || state.layer !== 0)
     return transitAction ? [{ ...transitAction, k: "E" }] : [];
 
-  const spot = transitAction || places
-    .filter(a => (state.mask & 4 || !a.name.includes("更新住宅")) &&
-      a.room === state.inRoom && distance(a) <= a.reach)
-    .sort((a, b) => distance(a) - distance(b))[0];
+  const spot = transitAction || [
+    ...places.filter(a => (state.mask & 4 || !a.name.includes("更新住宅")) &&
+      a.room === state.inRoom && distance(a) <= a.reach),
+    ...parkOptions(),
+  ].sort((a, b) => distance(a) - distance(b))[0];
   const res = spot ? [{ ...spot, k: "E" }] : [];
   if (!state.inRoom) {
     const near = npc.filter(n => n.o.visible && distance(n.o.position) < 1.86)
@@ -593,6 +602,7 @@ function world(dt) {
   kitty.rotation.y = 2;
   at(other, 40 + 0.8 * sin(t), 0.09, 103);
   other.tick(t);
+  tickPark(dt);
   gate.visible = !(state.mask & 1);
   passage.visible = !gate.visible;
   link.visible = !!(state.mask & 2);
