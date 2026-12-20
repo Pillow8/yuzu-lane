@@ -24,32 +24,32 @@ if (touchLane) {
   extra.onclick=()=>{
     const wNames=['☀️ 晴天','🌧️ 细雨','🌈 雨后彩虹','⛅ 多云','🌫️ 晨雾']
     const items=[
-      ['🗺️ 全城全景',()=>tapKey('KeyM')],
-      ['🕒 时间光照',()=>tapKey('KeyT')],
-      [(wNames[state.weather||0]||'☀️ 天气')+'（点击切换）',()=>{state.weather=((state.weather||0)+1)%3;state.rain=state.weather===1;save();redraw();tell('天气已切换为 '+wNames[state.weather]);exit()}],
-      ['📷 拍立得拍照',()=>tapKey('KeyP')],
-      ['👋 挥手 / 车铃',()=>tapKey('KeyG')],
-      ['🏠 回到 16 号门前',()=>{if(state.inPark)exitOasis('south');else if(state.inAqua)exitAquariumWorld();else if(state.inRoom)enter(false);locate(-145,-22);invalidateCamera();tell('已回到柚灯里 16 号门前');exit()}],
+      ['🕯️ 灯下议事',()=>tapKey('KeyY')],
       ['🐾 生物手账',()=>faunaBook()],
       ['🐟 白沙水族图鉴',()=>aquaBook()],
       ['👗 自由换装衣橱',()=>openWardrobe(false)],
       ['🎒 随身背包',()=>tapKey('KeyB')],
       ['📒 街坊手账',()=>tapKey('KeyJ')],
-      ['🕯️ 灯下议事',()=>tapKey('KeyY')],
-      [state.curveWorld?'🌐 滚筒地平线：开':'🌐 滚筒地平线：关',()=>{state.curveWorld=!state.curveWorld;save();redraw();tell(state.curveWorld?'已开启滚筒地平线':'已关闭滚筒地平线');exit()}],
-      [state.comfort?'🌿 防晕舒适：已开':'🌿 防晕舒适：关',()=>{state.comfort=!state.comfort;invalidateCamera();save();redraw();tell(state.comfort?'已开启防晕舒适模式':'已关闭防晕舒适模式');exit()}],
+      ['🗺️ 全城全景',()=>tapKey('KeyM')],
+      ['🕒 时间光照',()=>tapKey('KeyT')],
+      [(wNames[state.weather||0]||'☀️ 天气')+'（点击切换）',()=>{state.weather=((state.weather||0)+1)%3;state.rain=state.weather===1;save();redraw();tell('天气已切换为 '+wNames[state.weather])}],
+      ['📷 拍立得拍照',()=>tapKey('KeyP')],
+      ['👋 挥手 / 车铃',()=>tapKey('KeyG')],
+      ['🏠 回到 16 号门前',()=>{if(state.inPark)exitOasis('south');else if(state.inAqua)exitAquariumWorld();else if(state.inRoom)enter(false);locate(-145,-22);invalidateCamera();tell('已回到柚灯里 16 号门前')}],
+      [state.curveWorld?'🌐 滚筒地平线：开':'🌐 滚筒地平线：关',()=>{state.curveWorld=!state.curveWorld;save();redraw();tell(state.curveWorld?'已开启滚筒地平线':'已关闭滚筒地平线')}],
+      [state.comfort?'🌿 防晕舒适：已开':'🌿 防晕舒适：关',()=>{state.comfort=!state.comfort;invalidateCamera();save();redraw();tell(state.comfort?'已开启防晕舒适模式':'已关闭防晕舒适模式')}],
       ['🔊 声音与音量',()=>tapKey('KeyL')],
       ['🏙️ 城市研究',()=>tapKey('KeyU')],
       ['🚇 地下剖面',()=>tapKey('KeyX')],
-      ['🖼️ 净屏观景',()=>{exit();tapKey('KeyH')}]
+      ['🖼️ 净屏观景',()=>tapKey('KeyH')]
     ]
     sheet('🧭 街巷随身栏',
       '<p>左手推圆盘行走（推到底亮金圈奔跑），右手滑动转向、双指缩放；点弹窗外空白处可快速关闭。</p>' +
-      '<h3>🌤️ 出行与氛围</h3><div class="tiles">' + items.slice(0,6).map(([t],i)=>`<button data-tm="${i}">${t}</button>`).join('') + '</div>' +
-      '<h3>📖 手账与装扮</h3><div class="tiles">' + items.slice(6,12).map(([t],i)=>`<button data-tm="${i+6}">${t}</button>`).join('') + '</div>' +
-      '<h3>✨ 画面与舒适设置</h3><div class="tiles">' + items.slice(12).map(([t],i)=>`<button data-tm="${i+12}">${t}</button>`).join('') + '</div>'
+      '<h3>📖 手账与装扮</h3><div class="tiles">' + items.slice(0,6).map(([t],i)=>`<button data-option="${i}">${t}</button>`).join('') + '</div>' +
+      '<h3>🌤️ 出行与氛围</h3><div class="tiles">' + items.slice(6,12).map(([t],i)=>`<button data-option="${i+6}">${t}</button>`).join('') + '</div>' +
+      '<h3>✨ 画面与舒适设置</h3><div class="tiles">' + items.slice(12).map(([t],i)=>`<button data-option="${i+12}">${t}</button>`).join('') + '</div>'
     )
-    paper.querySelectorAll('[data-tm]').forEach(el=>el.onclick=()=>items[+el.dataset.tm][1]())
+    paper.querySelectorAll('[data-option]').forEach(el=>el.onclick=()=>{exit();items[+el.dataset.option][1]()})
   }
   const layout=()=>{
     indoor.hidden=!state.inRoom
