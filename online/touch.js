@@ -22,14 +22,34 @@ if (touchLane) {
   const jumpButton=addButton('跳','Space')
   const extra=addButton('更多','extra')
   extra.onclick=()=>{
-    panel('街巷随身栏','左手拖动圆盘行走，推到底跑步。右手滑动画面转向，双指缩放。点底部提示进门、聊天或乘车，点击弹窗外空白处可快速关闭。',[
-      ...([['灯下议事','Y'],['背包','B'],['街坊手账','J'],['全景','M'],['声音','L'],['挥手 / 车铃','G'],['城市研究','U'],['地下剖面','X'],['拍照','P'],['时间','T']].map(([t,k])=>[t,()=>tapKey('Key'+k)])),
+    const wNames=['☀️ 晴天','🌧️ 细雨','🌈 雨后彩虹','⛅ 多云','🌫️ 晨雾']
+    const items=[
+      ['🗺️ 全城全景',()=>tapKey('KeyM')],
+      ['🕒 时间光照',()=>tapKey('KeyT')],
+      [(wNames[state.weather||0]||'☀️ 天气')+'（点击切换）',()=>{state.weather=((state.weather||0)+1)%3;state.rain=state.weather===1;save();redraw();tell('天气已切换为 '+wNames[state.weather]);exit()}],
+      ['📷 拍立得拍照',()=>tapKey('KeyP')],
+      ['👋 挥手 / 车铃',()=>tapKey('KeyG')],
+      ['🏠 回到 16 号门前',()=>{if(state.inPark)exitOasis('south');else if(state.inAqua)exitAquariumWorld();else if(state.inRoom)enter(false);locate(-145,-22);invalidateCamera();tell('已回到柚灯里 16 号门前');exit()}],
       ['🐾 生物手账',()=>faunaBook()],
       ['🐟 白沙水族图鉴',()=>aquaBook()],
       ['👗 自由换装衣橱',()=>openWardrobe(false)],
-      [state.comfort?'防晕舒适模式：已开启':'开启防晕舒适模式',()=>{state.comfort=!state.comfort;invalidateCamera();save();redraw();tell(state.comfort?'已开启防晕舒适模式':'已关闭防晕舒适模式');exit()}],
-      ['净屏观景',()=>{exit();tapKey('KeyH')}]
-    ])
+      ['🎒 随身背包',()=>tapKey('KeyB')],
+      ['📒 街坊手账',()=>tapKey('KeyJ')],
+      ['🕯️ 灯下议事',()=>tapKey('KeyY')],
+      [state.curveWorld?'🌐 滚筒地平线：开':'🌐 滚筒地平线：关',()=>{state.curveWorld=!state.curveWorld;save();redraw();tell(state.curveWorld?'已开启滚筒地平线':'已关闭滚筒地平线');exit()}],
+      [state.comfort?'🌿 防晕舒适：已开':'🌿 防晕舒适：关',()=>{state.comfort=!state.comfort;invalidateCamera();save();redraw();tell(state.comfort?'已开启防晕舒适模式':'已关闭防晕舒适模式');exit()}],
+      ['🔊 声音与音量',()=>tapKey('KeyL')],
+      ['🏙️ 城市研究',()=>tapKey('KeyU')],
+      ['🚇 地下剖面',()=>tapKey('KeyX')],
+      ['🖼️ 净屏观景',()=>{exit();tapKey('KeyH')}]
+    ]
+    sheet('🧭 街巷随身栏',
+      '<p>左手推圆盘行走（推到底亮金圈奔跑），右手滑动转向、双指缩放；点弹窗外空白处可快速关闭。</p>' +
+      '<h3>🌤️ 出行与氛围</h3><div class="tiles">' + items.slice(0,6).map(([t],i)=>`<button data-tm="${i}">${t}</button>`).join('') + '</div>' +
+      '<h3>📖 手账与装扮</h3><div class="tiles">' + items.slice(6,12).map(([t],i)=>`<button data-tm="${i+6}">${t}</button>`).join('') + '</div>' +
+      '<h3>✨ 画面与舒适设置</h3><div class="tiles">' + items.slice(12).map(([t],i)=>`<button data-tm="${i+12}">${t}</button>`).join('') + '</div>'
+    )
+    paper.querySelectorAll('[data-tm]').forEach(el=>el.onclick=()=>items[+el.dataset.tm][1]())
   }
   const layout=()=>{
     indoor.hidden=!state.inRoom
@@ -66,6 +86,7 @@ if (touchLane) {
   function resetStick(){
     pointer=null
     clearJoy()
+    stick.classList.remove('running')
     stick.firstChild.style.transform=''
   }
   function move(e){
@@ -75,11 +96,12 @@ if (touchLane) {
     const len=Math.hypot(dx,dy),mag=Math.min(1,len/r)
     const scale=Math.min(1,r/(len||1))
     stick.firstChild.style.transform='translate('+dx*scale+'px,'+dy*scale+'px)'
-    if(mag<=.14)return clearJoy()
+    if(mag<=.14){stick.classList.remove('running');return clearJoy()}
     const gain=(mag-.14)/(.86*len)
     joy.x=dx*gain
     joy.y=-dy*gain
     joy.run=joy.run?mag>.84:mag>=.92
+    stick.classList.toggle('running',joy.run)
     joy.active=true
   }
   stick.onpointerdown=e=>{if(pointer!==null)return;pointer=e.pointerId;stick.setPointerCapture(pointer);move(e)}

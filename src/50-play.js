@@ -295,7 +295,7 @@ function valid(x, z, rad = 0.277, yard = false) {
       abs(z + 39) < 0.21 + rad
     )
       return false;
-    if (abs(x - 164) < 17 + rad && abs(z + 58) < 11.5 + rad) return false;
+    if ((state.mask & 4) && abs(x - 164) < 17 + rad && abs(z + 58) < 11.5 + rad) return false;
     if (
       lifts.some(
         (l) =>
@@ -613,15 +613,21 @@ function step(dt) {
   stepTick += d;
   if (stepTick > (ride ? 1.1 : 0.82) && !jump) {
     stepTick = 0;
-    note(
-      ride ? 82 : state.inRoom || state.z > 12.8 ? 235 : 146,
-      ride ? 0.13 : 0.089,
-      ride ? 0.09 : 0.172,
-      2,
-      "triangle",
-      0,
-      55,
-    );
+    const onWood = state.inRoom || (state.inPark && typeof onOasisBridge === "function" && onOasisBridge(state.x, state.z)) || (!state.inPark && !state.inAqua && state.z > 64.5 && state.z < 72 && abs(state.x - 4.2) < 9.5);
+    const onGrass = (state.inPark && !onWood) || (!state.inPark && !state.inRoom && !state.inAqua && abs(state.x - 52) < 21 && ((state.z > 6.5 && state.z < 34.5) || (state.z > -29.5 && state.z < -10.5)));
+    const wetStep = state.weather === 1 && !state.inRoom && !state.inAqua && !state.layer;
+    if (ride) {
+      note(82, 0.13, 0.09, 2, "triangle", 0, 55);
+    } else if (wetStep) {
+      note(420 + (rand() - 0.5) * 60, 0.065, 0.11, 2, "sine", 0, 680);
+      note(165, 0.07, 0.11, 2, "triangle", 0, 75);
+    } else if (onWood) {
+      note(245 + (rand() - 0.5) * 24, 0.075, 0.15, 2, "triangle", 0, 105);
+    } else if (onGrass) {
+      note(310 + (rand() - 0.5) * 35, 0.055, 0.09, 2, "sine", 0, 175);
+    } else {
+      note(152 + (rand() - 0.5) * 18, 0.082, 0.145, 2, "triangle", 0, 58);
+    }
   }
   if (ride) {
     state.facing = rideYaw + P;

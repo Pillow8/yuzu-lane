@@ -1056,6 +1056,7 @@ function animalPark() {
     lamp(stopGroup, -2.0, 2.85, 0.55, 0.22);
     lamp(stopGroup, 2.0, 2.85, 0.55, 0.22);
     kiln(stopGroup);
+    block(g.cx, g.cz - 0.82, 5.0, 0.42);
     action(g.cx, g.cz, `乘${g.line} · 前往城郊 5.7 万㎡ 湿地绿洲`, () => enterOasis(g.id), 3.6);
   }
 
@@ -1140,17 +1141,37 @@ function animalPark() {
       cyl(paths, bark, x, oasisTerrain(x, -3.5) + 1.2, -3.5, 0.09, 2.4);
     }
   }
-  // 环绕大湖的 56m 半径主环道（连贯引导玩家绕园打卡 6 大生态！）
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * TAU;
-    const rx = cos(a) * 56, rz = sin(a) * 54;
-    const seg = flat(paths, 0xe5d1ad, rx, oasisTerrain(rx, rz) + 0.05, rz, 5.6, 0.06, 4.2, "paving");
-    seg.rotation.y = -a;
-    if (i % 6 === 0) {
-      const lx = cos(a) * 59.5, lz = sin(a) * 57.5, ly = oasisTerrain(lx, lz);
-      cyl(paths, bark, lx, ly + 1.25, lz, 0.09, 2.5);
-      lamp(paths, lx, ly + 2.55, lz, 0.24);
+  // 环绕大湖的 56m 半径连续贴地 3D 观光大环道（顶点精确贴合 oasisTerrain，彻底消除离散方砖的锯齿与浮空边角！）
+  const ringSegs = 96;
+  const ringPos = [], ringIdx = [];
+  for (let i = 0; i <= ringSegs; i++) {
+    const a = (i / ringSegs) * TAU;
+    for (const dr of [-2.85, 2.85]) {
+      const rx = cos(a) * (56 + dr), rz = sin(a) * (54 + dr);
+      ringPos.push(rx, oasisTerrain(rx, rz) + 0.065, rz);
     }
+    if (i < ringSegs) {
+      const k = i * 2;
+      ringIdx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+  }
+  const ringGeo = new T.BufferGeometry();
+  ringGeo.setAttribute("position", new T.Float32BufferAttribute(ringPos, 3));
+  ringGeo.setIndex(ringIdx);
+  ringGeo.computeVertexNormals();
+  const ringMat = mat("paving").clone();
+  ringMat.customProgramCacheKey = mat("paving").customProgramCacheKey;
+  ringMat.onBeforeCompile = mat("paving").onBeforeCompile;
+  ringMat.color.copy(color(0xe5d1ad));
+  const ringRoad = new T.Mesh(ringGeo, ringMat);
+  ringRoad.receiveShadow = true;
+  oasisRoot.add(ringRoad);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    const lx = cos(a) * 59.8, lz = sin(a) * 57.8, ly = oasisTerrain(lx, lz);
+    cyl(paths, bark, lx, ly + 1.25, lz, 0.09, 2.5);
+    lamp(paths, lx, ly + 2.55, lz, 0.24);
+    oasisBlock(lx, lz, 0.35, 0.35);
   }
   // 清晰多向景区木路牌（每个十字路口一眼看清所有动物在哪！）
   const guidePost = (gx, gz, rot, text) => {
@@ -1212,12 +1233,14 @@ function animalPark() {
     cyl(paths, bark, gx, gy + 1.45, gz, 0.22, 2.9);
     mesh(paths, tuft, pick([0x5c9b57, 0x79b25d]), gx, gy + 3.4, gz, 3.8, 3.2, 3.8, "canopy");
     ball(paths, pick([yolk, rose, milk]), gx + 1.4, gy + 0.32, gz + 0.9, 0.55, 0.35, 0.55);
+    oasisBlock(gx, gz, 0.65, 0.65);
   }
   for (const [bx, bz] of [[-6.5, 39], [6.5, 39], [-6.5, -39], [6.5, -39]]) {
     const by = oasisTerrain(bx, bz);
     box(paths, oak, bx, by + 0.52, bz, 2.2, 0.14, 0.56, 0.04, "wood");
     box(paths, teal, bx - 0.8, by + 0.26, bz, 0.14, 0.5, 0.5, 0.03);
     box(paths, teal, bx + 0.8, by + 0.26, bz, 0.14, 0.5, 0.5, 0.03);
+    oasisBlock(bx, bz, 2.2, 0.65);
   }
   kiln(paths);
 
@@ -1305,13 +1328,15 @@ function animalPark() {
     cyl(sw, 0x7db358, ax + 0.6, ay + 5.3 * sc, az - 0.4, 4.2 * sc, 0.7 * sc, 0.75);
     oasisBlock(ax, az, 0.8, 0.8);
   }
-  // 大象踩踩背的大榕树遮阳亭与暖草编按摩垫（-48, 54）
-  const ey0 = oasisTerrain(-48, 54);
-  for (const [dx, dz] of [[-3.4, -2.6], [3.4, -2.6], [-3.4, 2.6], [3.4, 2.6]])
-    cyl(sw, bark, -48 + dx, ey0 + 1.9, 54 + dz, 0.2, 3.8);
-  gable(sw, -48, ey0 + 4.2, 54, 7.6, 6.0, 1.3, oak, rust);
-  flat(sw, 0xebd29a, -42, oasisTerrain(-42, 54) + 0.08, 54, 5.4, 0.1, 4.2, "felt");
-  sign(sw, "踩踩背大草原 · 轻踩松肩草垫", -48, ey0 + 3.2, 57.1, 4.8, 0.56);
+  // 大象踩踩背的大榕树遮阳亭（-53, 54）与东侧开阔暖草编按摩垫（-43.5, 54），木柱加实体碰撞且与大象巡游区彻底零穿模！
+  const ey0 = oasisTerrain(-53, 54);
+  for (const [dx, dz] of [[-3.4, -2.6], [3.4, -2.6], [-3.4, 2.6], [3.4, 2.6]]) {
+    cyl(sw, bark, -53 + dx, ey0 + 1.9, 54 + dz, 0.2, 3.8);
+    oasisBlock(-53 + dx, 54 + dz, 0.5, 0.5);
+  }
+  gable(sw, -53, ey0 + 4.2, 54, 7.6, 6.0, 1.3, oak, rust);
+  flat(sw, 0xebd29a, -43.5, oasisTerrain(-43.5, 54) + 0.08, 54, 5.4, 0.1, 4.2, "felt");
+  sign(sw, "踩踩背大草原 · 轻踩松肩草垫", -53, ey0 + 3.2, 57.1, 4.8, 0.56);
   // 3.2m 长颈鹿天空观景栈台（x∈[-74, -62], z∈[66, 76] + 东侧 14m 缓坡木梯）
   const gyBase = oasisTerrain(-55, 71);
   flat(sw, 0xc99660, -68, gyBase + 3.12, 71, 12.2, 0.22, 10.2, "wood");
@@ -1416,8 +1441,8 @@ function animalPark() {
 
   // ---------------- C. 创建 17 位核心动物 + 迎宾鹿/羊驼/草原同伴（进门沿主道 20m 内即可一眼见到生动动物群！） ----------------
   const elephant = buildElephant(oasisRoot);
-  at(elephant, -44, oasisFootY(-44, 54), 54);
-  elephant.ai = createWanderAI(-44, 54, [-82, -18, 34, 82], 3.5, 6.5);
+  at(elephant, -43.2, oasisFootY(-43.2, 54), 54);
+  elephant.ai = createWanderAI(-43.2, 54, [-45.5, -18, 34, 82], 3.5, 6.5);
 
   const giraffe = buildGiraffe(oasisRoot);
   at(giraffe, -68, oasisFootY(-68, 60), 60);

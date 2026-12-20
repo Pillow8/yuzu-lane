@@ -482,6 +482,7 @@ function initLiving() {
   block(AQUA_X - 7.4, AQUA_Z + 0.3, 1.6, 5.6);
   block(AQUA_X + 7.4, AQUA_Z + 0.3, 1.6, 5.6);
   block(AQUA_X - 3.6, AQUA_Z + 3.6, 2.1, 0.9);
+  block(AQUA_X + 2.8, AQUA_Z + 0.6, 3.6, 3.6);
   // 中央气派潜海玻璃升降通道（一键潜入 140m × 96m 珠海长隆级地下海底世界！）
   const portal = group(pa, AQUA_X + 2.8, 0.08, AQUA_Z + 0.6);
   cyl(portal, 0x164a66, 0, 2.2, 0, 3.6, 4.4);

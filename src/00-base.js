@@ -211,11 +211,11 @@ function mat(style = "clay") {
     road:"vec2 patch5=fract(q.xz*vec2(.22,.29));float a5=noise2(q.xz*.6);diffuseColor.rgb*=.68+.067*n+.21*a5+.06*smoothstep(.003,.018,min(patch5.x,patch5.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.48,.54),wet*smoothstep(.46,.92,a5)*.51);",
     wood: "float j=sin((q.y*3.+q.z*.6+q.x*.11+n*.19)*35.);diffuseColor.rgb*=.90+.068*j+.105*n+.11*noise2(vec2(q.x*.84+q.z,q.y*9.));",
     plaster:
-      "diffuseColor.rgb*=.84+.12*n+.105*noise2(q.xy*2.+q.z)+.022*sin(q.y*32.+n)+.07*smoothstep(0.,2.,q.y);",
+      "diffuseColor.rgb*=(.83+.11*n+.105*noise2(q.xy*2.+q.z)+.022*sin(q.y*32.+n)+.065*smoothstep(0.,2.,q.y))*(.91+.09*smoothstep(0.,.55,q.y))*(1.-wet*.065);",
     brick:
-      "vec2 b=q.xy+vec2(q.z,0.);b*=vec2(2.35,4.9);b.x+=.5*mod(floor(b.y),2.);float f=min(fract(b.x)*2.,fract(b.y));diffuseColor.rgb=mix(diffuseColor.rgb*(.92+.18*hash(floor(b))+.05*n),vec3(.88,.65,.46),.29*(1.-smoothstep(.03,.115,f)));",
+      "vec2 b=q.xy+vec2(q.z,0.);b*=vec2(2.35,4.9);b.x+=.5*mod(floor(b.y),2.);float f=min(fract(b.x)*2.,fract(b.y));diffuseColor.rgb=mix(diffuseColor.rgb*(.92+.18*hash(floor(b))+.05*n),vec3(.88,.65,.46),.29*(1.-smoothstep(.03,.115,f)))*(.92+.08*smoothstep(0.,.45,q.y))*(1.-wet*.08);",
     felt: "diffuseColor.rgb*=.92+.078*n+.054*sin((q.x+q.z)*27.+sin(q.y*3.));",
-    grass: "float gf=noise2(q.xz*.82);diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.53,.34,.14),smoothstep(.71,.97,gf)*.73);diffuseColor.rgb*=.69+.36*gf+.16*noise2(q.xz*9.);",
+    grass: "float gf=noise2(q.xz*.82);float clv=smoothstep(.68,.92,noise2(q.xz*3.6));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.34,.14),smoothstep(.74,.97,gf)*.68);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.68,.34),clv*.18+wet*.12);diffuseColor.rgb*=.72+.34*gf+.15*noise2(q.xz*9.);",
     paving:
       "diffuseColor.rgb*=.89+.08*n+.13*noise2(q.xz*1.7);vec2 tile=fract(q.xz*vec2(.88,1.4));diffuseColor.rgb*=.92+.08*smoothstep(.005,.035,min(tile.x,tile.y));float puddle=smoothstep(.48,.8,noise2(q.xz*.91));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.52,.58),(.19+.48*puddle)*wet);diffuseColor.rgb+=wet*puddle*.12*smoothstep(.4,.7,noise2(q.xz*vec2(.4,9.)));",
     glass:
@@ -247,7 +247,7 @@ function mat(style = "clay") {
  if(sight.w>0.0 && q.y>sight.y-.82){
  vec3 axis=cameraPosition-sight.xyz, delta=q-sight.xyz;
  float u=dot(delta,axis)/max(.01,dot(axis,axis));
- if(u>0.0 && u<1.05 && dot(delta,delta)>.99){
+ if(u>0.0 && u<1.05 && dot(delta,delta)>2.35){
  float r2=dot(delta-u*axis,delta-u*axis);
  float edge=.59+.37*u+.057*sin(7.*u);
  if(r2<edge*1.3 && coverageNoise()>=smoothstep(edge*.7,edge*1.3,r2)) discard;

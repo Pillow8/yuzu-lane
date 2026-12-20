@@ -82,7 +82,7 @@ const looks = [
     "替老伴养了一盆薄荷，去河湾复诊前会先到长椅上歇会儿。",
   ],
 ];
-function citizen(p, id, player = false) {
+function citizen(p, id, player = false, customLook = null) {
   portrait = true;
   let o = group(p),
     body = group(o),
@@ -90,12 +90,27 @@ function citizen(p, id, player = false) {
     arms = [],
     legs = [],
     eyes = [];
-  let [hair, coat, tr, hat, skin] = looks[id],
+  let [hair, coat, tr, hat, skin] = looks[id % looks.length],
     light = 0xfff2d1,
     customHatCol = null,
     customBagCol = null,
-    customStyle = 0;
-  if (player && typeof state !== "undefined" && state?.outfit?.custom) {
+    customStyle = 0,
+    npcBag = false,
+    npcShoe = bark,
+    npcAccessory = "";
+  if (customLook) {
+    hair = customLook.hair ?? hair;
+    coat = customLook.coat ?? coat;
+    tr = customLook.tr ?? tr;
+    hat = customLook.hat ?? hat;
+    skin = customLook.skin ?? skin;
+    customHatCol = customLook.hatCol ?? null;
+    customBagCol = customLook.bagCol ?? null;
+    customStyle = customLook.style ?? 0;
+    npcBag = !!customLook.bag;
+    npcShoe = customLook.shoe ?? bark;
+    npcAccessory = customLook.acc ?? "";
+  } else if (player && typeof state !== "undefined" && state?.outfit?.custom) {
     const cf = state.outfit;
     hair = cf.hairCol ?? hair;
     coat = cf.topCol ?? coat;
@@ -106,6 +121,29 @@ function citizen(p, id, player = false) {
     customStyle = cf.style || 0;
   } else if (player && typeof state !== "undefined" && state?.coat) {
     coat = [coat, teal, rose, blue][state.coat];
+  } else if (!player) {
+    // 10 位核心居民各自专属差异化服装版型与职业手作配饰（1人1套高定，绝不批量复制！）
+    const uniq = [
+      { style: 1, acc: "camera", shoe: 0x3b4958 },                                       // 0 闻青：连帽工装卫衣 + 复古微单相机
+      { style: 0, acc: "satchel", bagCol: 0x9c5b34, shoe: maroon },                      // 1 许渔：贝雷帽 + 手作开衫 + 邮差挎包
+      { style: 0, acc: "apron", shoe: 0x6f3e32 },                                        // 2 陆岚：丸子头 + 莓红针织 + 摊主围裙
+      { style: 0, acc: "tie", shoe: 0x2c3645 },                                          // 3 周岑：眼镜 + 深蓝风衣 + 砖红领带
+      { style: 0, acc: "barista", shoe: 0x5c3c2e },                                      // 4 田禾：咖啡师绿围裙 + 奶油蝴蝶结发饰
+      { style: 2, acc: "satchel", bagCol: 0xd19a52, shoe: 0x733d45 },                    // 5 安宁：水手翻领毛衣 + 画袋
+      { style: 3, acc: "vest", shoe: 0x4f3e31 },                                         // 6 陈路：眼镜 + 学院背带马甲
+      { style: 3, acc: "stripe", shoe: 0x2a4552 },                                       // 7 沙曼：利落高丸子头 + 反光条背带工装
+      { style: 1, bag: true, bagCol: blue, acc: "stripe", shoe: 0x354659 },              // 8 小林：明黄防风连帽衫 + 蓝快递大背包
+      { style: 0, hat: "straw", hatCol: rose, acc: "shawl", shoe: 0x68524a },            // 9 韩梅奶奶：银发 + 花饰宽檐草帽 + 暖米披肩
+    ][id % 10];
+    if (uniq) {
+      if (uniq.hat) hat = uniq.hat;
+      if (uniq.hatCol) customHatCol = uniq.hatCol;
+      if (uniq.bagCol) customBagCol = uniq.bagCol;
+      if (uniq.bag) npcBag = true;
+      customStyle = uniq.style || 0;
+      npcShoe = uniq.shoe || bark;
+      npcAccessory = uniq.acc || "";
+    }
   }
   let rounded = (p, c, x, y, z, w, h, d) =>
     box(p, c, x, y, z, w, h, d, min(w, h, d) * 0.36, "felt");
@@ -133,26 +171,26 @@ function citizen(p, id, player = false) {
     ball(head, hair, 0.106, 0.399, -0.211, 0.308, 0.29, 0.31);
   }
   if (["cap", "beret"].includes(hat)) {
-    let a = group(head, 0, 0.292, -0.035);
-    a.rotation.z = hat === "cap" ? 0 : -0.112;
+    let a = group(head, 0, 0.336, -0.028);
+    a.rotation.z = hat === "cap" ? 0 : -0.095;
     let c = customHatCol ?? (hat === "cap" ? coat : 0x296f6e);
-    ball(a, c, 0, 0, 0, 0.779, 0.31, 0.724, "felt");
-    ball(a, color(c, 0.79), 0, -0.055, 0.02, 0.76, 0.141, 0.733, "felt");
-    if (hat === "cap") ball(a, c, 0, -0.06, 0.302, 0.616, 0.078, 0.42);
-    ball(a, oak, 0, 0.171, 0, 0.087, 0.071, 0.085);
-    ball(a, yolk, 0.158, 0.035, 0.314, 0.121, 0.115, 0.06);
-    ball(a, 0x88be65, 0.191, 0.094, 0.294, 0.097, 0.048, 0.055).rotation.z =
+    ball(a, c, 0, 0.015, 0, 0.815, 0.345, 0.76, "felt");
+    ball(a, color(c, 0.79), 0, -0.048, 0.02, 0.785, 0.148, 0.755, "felt");
+    if (hat === "cap") ball(a, c, 0, -0.055, 0.31, 0.625, 0.08, 0.43);
+    ball(a, oak, 0, 0.19, 0, 0.087, 0.071, 0.085);
+    ball(a, yolk, 0.16, 0.045, 0.328, 0.121, 0.115, 0.06);
+    ball(a, 0x88be65, 0.194, 0.104, 0.308, 0.097, 0.048, 0.055).rotation.z =
       0.45;
   } else if (hat === "straw") {
-    let a = group(head, 0, 0.27, -0.02);
-    cyl(a, 0xf2d18c, 0, -0.02, 0, 1.18, 0.06, 1, "felt");
-    cyl(a, 0xf2d18c, 0, 0.13, 0, 0.7, 0.26, 0.88, "felt");
-    cyl(a, customHatCol ?? red, 0, 0.035, 0, 0.73, 0.08, 1, "felt");
+    let a = group(head, 0, 0.305, -0.02);
+    cyl(a, 0xf2d18c, 0, -0.015, 0, 1.2, 0.06, 1, "felt");
+    cyl(a, 0xf2d18c, 0, 0.14, 0, 0.74, 0.28, 0.88, "felt");
+    cyl(a, customHatCol ?? red, 0, 0.04, 0, 0.76, 0.08, 1, "felt");
   } else if (hat === "yuzu") {
-    let a = group(head, 0, 0.3, -0.02);
-    ball(a, customHatCol ?? yolk, 0, 0.02, 0, 0.8, 0.38, 0.76, "felt");
-    cyl(a, bark, 0, 0.23, 0, 0.05, 0.1);
-    ball(a, leaf, 0.12, 0.25, 0.04, 0.2, 0.08, 0.12).rotation.z = 0.4;
+    let a = group(head, 0, 0.33, -0.02);
+    ball(a, customHatCol ?? yolk, 0, 0.025, 0, 0.825, 0.4, 0.785, "felt");
+    cyl(a, bark, 0, 0.245, 0, 0.05, 0.1);
+    ball(a, leaf, 0.12, 0.265, 0.04, 0.2, 0.08, 0.12).rotation.z = 0.4;
   } else if (hat === "bunny") {
     let a = group(head, 0, 0.29, 0);
     ring(a, customHatCol ?? rose, 0, -0.02, 0, 0.34, 0.04);
@@ -230,33 +268,45 @@ function citizen(p, id, player = false) {
   ball(body, light, 0, 0.463, 0.019, 0.355, 0.099, 0.331);
   cyl(body, skin, 0, 0.521, 0.013, 0.174, 0.152);
   rounded(body, tr, 0, 0.019, 0, 0.408, 0.161, 0.306);
-  if (player && customStyle === 1) {
+  if (customStyle === 1) {
     // 暖棉连帽卫衣：袋鼠前兜 + 白色抽绳 + 背后兜帽
     rounded(body, color(coat, 0.85), 0, 0.15, 0.185, 0.3, 0.14, 0.06);
     for (let s of [-1, 1]) cyl(body, milk, s * 0.055, 0.34, 0.185, 0.018, 0.18);
     ball(body, color(coat, 0.9), 0, 0.46, -0.14, 0.34, 0.2, 0.22, "felt");
-  } else if (player && customStyle === 2) {
+  } else if (customStyle === 2) {
     // 海军水手领：奶油大翻领 + 红领结
     box(body, milk, 0, 0.44, -0.06, 0.46, 0.12, 0.36, 0.04, "felt");
     box(body, red, 0, 0.35, 0.185, 0.14, 0.12, 0.05, 0.02);
-  } else if (player && customStyle === 3) {
+  } else if (customStyle === 3) {
     // 复古撞色背带装
     rounded(body, tr, 0, 0.18, 0.165, 0.34, 0.28, 0.055);
     for (let s of [-1, 1]) {
       rounded(body, tr, s * 0.13, 0.36, 0.145, 0.055, 0.22, 0.065);
       ball(body, yolk, s * 0.13, 0.28, 0.195, 0.032);
     }
-  } else if (["apron", "bun"].includes(hat)) {
-    rounded(body, linen, 0, 0.205, 0.171, 0.331, 0.419, 0.053);
-    rounded(body, wood, 0, 0.128, 0.205, 0.226, 0.138, 0.044);
+  } else if (["apron", "bun"].includes(hat) || npcAccessory === "apron" || npcAccessory === "barista") {
+    rounded(body, npcAccessory === "barista" ? 0x265f56 : linen, 0, 0.205, 0.171, 0.331, 0.419, 0.053);
+    rounded(body, npcAccessory === "barista" ? oak : wood, 0, 0.128, 0.205, 0.226, 0.138, 0.044);
     for (let s of [-1, 1])
       rounded(body, cream, s * 0.151, 0.391, 0.136, 0.049, 0.205, 0.068);
   } else {
     for (let i = 0; i < 3; i++)
       ball(body, cream, 0, 0.341 - i * 0.11, 0.173, 0.034);
-    if (id === 3) rounded(body, rust, 0, 0.31, 0.191, 0.053, 0.253, 0.03);
+    if (npcAccessory === "tie" || (!customLook && id === 3)) rounded(body, rust, 0, 0.31, 0.191, 0.053, 0.253, 0.03);
   }
-  if (player || id === 8) {
+  // 差异化职业与生活配饰（全部用缓存标准几何，兼容 streamRig 合批！）
+  if (npcAccessory === "camera") {
+    rounded(body, ink, 0, 0.26, 0.225, 0.17, 0.11, 0.075);
+    cyl(body, cream, 0, 0.26, 0.27, 0.068, 0.04).rotation.x = P / 2;
+  } else if (npcAccessory === "satchel") {
+    rounded(body, customBagCol || oak, 0.24, 0.12, -0.02, 0.12, 0.22, 0.24);
+    box(body, bark, 0.02, 0.3, 0.19, 0.36, 0.045, 0.02, 0).rotation.z = -0.68;
+  } else if (npcAccessory === "shawl") {
+    box(body, 0xf6e6c9, 0, 0.42, -0.02, 0.56, 0.15, 0.42, 0.05, "felt");
+  } else if (npcAccessory === "stripe") {
+    flat(body, yolk, 0, 0.21, 0.198, 0.36, 0.042, 0.02);
+  }
+  if (player || npcBag || (!customLook && id === 8)) {
     let pack = customBagCol ?? (id === 8 ? blue : 0xab542e);
     rounded(body, pack, 0, 0.255, -0.206, 0.413, 0.432, 0.241);
     rounded(body, oak, 0, 0.164, -0.339, 0.346, 0.182, 0.097);
@@ -282,7 +332,7 @@ function citizen(p, id, player = false) {
     rounded(u, tr, 0, -0.083, 0, 0.202, 0.299, 0.246);
     rounded(l, tr, 0, -0.078, 0, 0.179, 0.231, 0.192);
     rounded(l, cream, 0, -0.168, 0, 0.176, 0.079, 0.198);
-    rounded(l, player ? maroon : bark, 0, -0.212, 0.057, 0.209, 0.143, 0.336);
+    rounded(l, player ? maroon : npcShoe, 0, -0.212, 0.057, 0.209, 0.143, 0.336);
     rounded(l, linen, 0, -0.266, 0.058, 0.222, 0.054, 0.337);
     ball(l, cream, 0, -0.168, 0.134, 0.13, 0.027, 0.074);
     legs.push([u, l, s]);
@@ -306,6 +356,7 @@ function citizen(p, id, player = false) {
   rounded(sweep,yolk,.42,-.69,.31,.345,.208,.17)
   let phase = id * 11,
     amp = 0;
+  if (customLook?.scaleH) o.scale.set(1, customLook.scaleH, 1);
   let foot = shade(o, 0, 0, 1.16, 0.832, 0.023);
   o.act = (time, step, dt, mode = "idle") => {
     let ride = mode === "bike",

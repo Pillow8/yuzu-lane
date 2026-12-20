@@ -115,6 +115,32 @@ function initCozy() {
   skyGroup.add(meteor);
   skyGroup.visible = false;
 
+  // 3.5 天空绘本风蓬松棉花糖浮云（14 朵共享材质，晴天洁白 / 黄昏染晚霞 / 雨天变灰蓝 / 深夜让位星空）
+  const cloudGroup = group(scene, 0, 0, 0);
+  const cloudMat = new T.MeshBasicMaterial({ color: 0xfffaf0, transparent: true, opacity: 0.88, fog: false });
+  const cloudGeo = memo("skyCloud", () => new T.SphereGeometry(1, 9, 7));
+  const clouds = [];
+  for (let i = 0; i < 14; i++) {
+    const cg = group(cloudGroup);
+    const x0 = -220 + (i * 37) % 440;
+    const z0 = -190 + ((i * 67) % 360);
+    const y0 = 46 + (i % 4) * 5.2;
+    const sc = 0.85 + (i % 3) * 0.32;
+    for (const [px, py, pz, rx, ry, rz] of [
+      [0, 0.3, 0, 6.2, 2.8, 3.8],
+      [-4.2, -0.3, 0.6, 4.4, 2.2, 3.2],
+      [4.5, -0.2, -0.4, 4.8, 2.3, 3.4],
+      [1.2, 1.4, -0.2, 3.6, 2.0, 2.8],
+    ]) {
+      const pu = new T.Mesh(cloudGeo, cloudMat);
+      pu.position.set(px * sc, py * sc, pz * sc);
+      pu.scale.set(rx * sc, ry * sc, rz * sc);
+      cg.add(pu);
+    }
+    cg.position.set(x0, y0, z0);
+    clouds.push({ g: cg, x0, y0, z0, spd: 1.1 + (i % 4) * 0.35 });
+  }
+
   // 4. 12 只隐藏小柚子精灵
   const spriteNodes = spriteSpots.map(([sx, sz], idx) => {
     const node = buildYuzuSprite(outside);
@@ -129,7 +155,7 @@ function initCozy() {
   busker.rotation.y = 0.2;
   busker.visible = false;
 
-  cozyCtx = { particles, rainbow, skyGroup, stars, meteor, spriteNodes, busker, noteShown: false, lastPigPraise: 0 };
+  cozyCtx = { particles, rainbow, skyGroup, stars, meteor, cloudGroup, cloudMat, clouds, spriteNodes, busker, noteShown: false, lastPigPraise: 0 };
 }
 
 function showPostcard(title, text) {
@@ -287,7 +313,7 @@ function tickCozy(dt) {
   // 4. 雨后双彩虹
   c.rainbow.visible = state.weather === 2 && hr >= 6.5 && hr <= 18.5 && !state.inRoom && !state.inAqua && !state.layer;
 
-  // 5. 晴夜星空 & 周期流星
+  // 5. 晴夜星空 & 周期流星 & 白天/黄昏蓬松棉花糖浮云
   const clearNight = !rain && (hr >= 20 || hr < 5) && !state.inRoom && !state.inAqua && !state.layer;
   c.skyGroup.visible = clearNight;
   if (clearNight) {
@@ -298,6 +324,25 @@ function tickCozy(dt) {
       c.meteor.position.set(mix(-90, 110, p), mix(95, 58, p), mix(-130, -40, p));
       c.meteor.lookAt(110, 58, -40);
     } else c.meteor.visible = false;
+  }
+  const showClouds = !state.inRoom && !state.inAqua && !state.layer && !slice && hr >= 5.2 && hr <= 20.2;
+  c.cloudGroup.visible = showClouds;
+  if (showClouds) {
+    const sunset = clamp(1 - abs(hr - 18.0) / 1.8, 0, 1) + clamp(1 - abs(hr - 6.0) / 1.4, 0, 1);
+    if (rain) {
+      c.cloudMat.color.setHex(0xc4d3dc);
+      c.cloudMat.opacity = 0.78;
+    } else if (sunset > 0.15) {
+      c.cloudMat.color.setHex(0xfff8ec).lerp(_cBgGold, min(1, sunset) * 0.65);
+      c.cloudMat.opacity = 0.86;
+    } else {
+      c.cloudMat.color.setHex(0xfffbf2);
+      c.cloudMat.opacity = 0.84;
+    }
+    for (let i = 0; i < c.clouds.length; i++) {
+      const cl = c.clouds[i];
+      cl.g.position.x = ((cl.x0 + t * cl.spd + 240) % 480) - 240;
+    }
   }
 
   // 6. 12 只隐藏小柚子精灵微跳动画

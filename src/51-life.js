@@ -19,38 +19,99 @@ function parasol(i) {
 }
 
 for (let n of npc) shelters[n.id] = parasol(n.id);
+// 主角专属手作「小柚子雨伞」（雨天在城市与湿地绿洲步行时自动撑起，进室内/骑车/坐游乐设施自动优雅收起）
+const heroParasol = (function buildHeroParasol() {
+  const q = group(scene);
+  cyl(q, bark, 0.24, 1.38, 0.04, 0.034, 1.34);
+  cyl(q, 0x2c8379, 0, 2.08, 0, 1.62, 0.36, 0.12, "felt", 12);
+  for (let j = 0; j < 12; j++) {
+    const col = j % 2 ? 0xfff5d6 : 0x2c8379;
+    ball(q, col, 0.68 * cos((j * TAU) / 12), 1.92, 0.68 * sin((j * TAU) / 12), 0.44, 0.16, 0.44);
+  }
+  ball(q, yolk, 0, 2.32, 0, 0.2, 0.18, 0.2);
+  ball(q, leaf, 0.09, 2.42, 0.02, 0.12, 0.06, 0.08).rotation.z = 0.45;
+  batch(q);
+  q.visible = false;
+  return q;
+})();
 const drops = new T.BufferGeometry(),
-  drips = new Float32Array(760 * 6);
+  drips = new Float32Array(840 * 6);
 drops.setAttribute("position", new T.BufferAttribute(drips, 3));
 const shower = new T.LineSegments(
   drops,
   new T.LineBasicMaterial({
-    color: 0xd8f3ff,
+    color: 0xdff6ff,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.46,
     depthWrite: false,
   }),
 );
 shower.frustumCulled = false;
-outside.add(shower);
+scene.add(shower);
+// 雨天地面与河面动态扩散涟漪（40 枚 InstancedMesh 仅 1 DrawCall，零 GC）
+const rippleCount = 40;
+const rippleInst = new T.InstancedMesh(
+  memo("rainRipple", () => new T.RingGeometry(0.16, 0.24, 14).rotateX(-P / 2)),
+  new T.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.42, depthWrite: false }),
+  rippleCount,
+);
+rippleInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+rippleInst.frustumCulled = false;
+rippleInst.visible = false;
+scene.add(rippleInst);
+const _ripMat = new T.Matrix4(),
+  _ripPos = new T.Vector3(),
+  _ripQuat = new T.Quaternion(),
+  _ripSc = new T.Vector3();
 function life(dt) {
   const t = elapsed,
     hr = state.time,
     rain = state.weather === 1;
   if (rain) state.watered = 1;
-  shower.visible = rain && !vista;
+  const openAir = !vista && !slice && !state.inRoom && !state.inAqua && !state.layer;
+  shower.visible = rain && openAir;
   if (shower.visible) {
+    const cx = aboard ? aboard.x : state.x;
+    const cz = aboard ? aboard.z : state.z;
+    const baseY = state.inPark && typeof oasisFootY === "function" ? oasisFootY(cx, cz) : terrain(cx, cz);
     for (let i = 0; i < drips.length; i += 6) {
-      let y = terrain(state.x,state.z)+13 - ((i * 3.77 + t * 12) % 13);
-      drips[i] = drips[i + 3] =
-        (aboard ? aboard.x : state.x) + sin(i * 31.223) * 12;
+      const spd = i % 12 === 0 ? 15.5 : 11.8;
+      let y = baseY + 13.5 - ((i * 3.77 + t * spd) % 13.5);
+      drips[i] = drips[i + 3] = cx + sin(i * 31.223) * 14;
       drips[i + 1] = y;
-      drips[i + 4] = y + 0.36;
-      drips[i + 2] =
-        (aboard ? aboard.z : state.z) + sin(i * 8.159) * 12 + 0.14 * y;
-      drips[i + 5] = drips[i + 2] + 0.062;
+      drips[i + 4] = y + (i % 12 === 0 ? 0.44 : 0.32);
+      drips[i + 2] = cz + sin(i * 8.159) * 14 + 0.16 * y;
+      drips[i + 5] = drips[i + 2] + 0.085;
     }
     drops.attributes.position.needsUpdate = true;
+    // 更新 40 枚扩散落雨涟漪（自动贴合河面、城市路面与绿洲起伏草地）
+    rippleInst.visible = true;
+    for (let i = 0; i < rippleCount; i++) {
+      const lifeP = (t * 1.45 + i * 0.271) % 1;
+      const rx = cx + sin(i * 19.37 + Math.floor(t * 1.45 + i * 0.271) * 7.13) * 12.5;
+      const rz = cz + cos(i * 27.91 + Math.floor(t * 1.45 + i * 0.271) * 5.47) * 12.5;
+      const ry = state.inPark
+        ? max(-0.22, oasisTerrain(rx, rz) + 0.05)
+        : (rz > 68 && rz < 98 ? -0.36 : groundY(rx, rz) + 0.055);
+      const s = (0.35 + lifeP * 1.85) * (1 - lifeP * 0.18);
+      _ripPos.set(rx, ry, rz);
+      _ripSc.set(s, 1, s);
+      _ripMat.compose(_ripPos, _ripQuat, _ripSc);
+      rippleInst.setMatrixAt(i, _ripMat);
+    }
+    rippleInst.instanceMatrix.needsUpdate = true;
+  } else {
+    rippleInst.visible = false;
+  }
+  // 主角撑伞同步（仅雨天露天步行可见，避免第一人称视角遮挡）
+  const showHeroUmbrella =
+    rain && openAir && !ride && !aboard && !seat && !(typeof fairRide !== "undefined" && fairRide) &&
+    activeCamera().mode !== 3 && hero?.visible;
+  heroParasol.visible = !!showHeroUmbrella;
+  if (showHeroUmbrella) {
+    heroParasol.position.copy(hero.position);
+    heroParasol.rotation.y = hero.rotation.y;
+    heroParasol.rotation.z = 0.045 * sin(t * 3.6);
   }
   for (let n of npc) {
     let i = n.id,
@@ -340,8 +401,24 @@ const towns = [
   [13, 16],
   [-11, 18],
 ];
+// 13 位街头漫步街坊各自独立穿搭与微差身高（彻底告别批量复制居民外观！）
+const walkerWardrobe = [
+  { hair: 0x3b2824, coat: 0xe6886e, tr: 0x39506b, hat: "straw", hatCol: 0x2c7a74, skin: 0xf4be8d, style: 2, acc: "satchel", bagCol: 0xc27b42, scaleH: 0.97 },
+  { hair: 0x5c3a29, coat: 0x568f68, tr: 0x4b423b, hat: "beret", hatCol: 0xc85549, skin: 0xe8a572, style: 1, bag: true, bagCol: 0x8f5634, scaleH: 1.03 },
+  { hair: 0x2b2430, coat: 0xf0b548, tr: 0x2d4862, hat: "cap", hatCol: 0x2b6e6c, skin: 0xf1b484, style: 3, acc: "camera", scaleH: 1.01 },
+  { hair: 0x7a4b35, coat: 0x8e6ba8, tr: 0x3e3b52, hat: "bob", skin: 0xf7c598, style: 0, acc: "shawl", scaleH: 0.95 },
+  { hair: 0x3c2c28, coat: 0x44859c, tr: 0x614c3b, hat: "specs", skin: 0xd99265, style: 0, acc: "tie", scaleH: 1.04 },
+  { hair: 0xc9b2a1, coat: 0x739166, tr: 0x52463d, hat: "bun", skin: 0xeba97d, style: 0, acc: "shawl", scaleH: 0.96 },
+  { hair: 0x452d26, coat: 0xd96b52, tr: 0x34465c, hat: "none", skin: 0xf0b789, style: 1, acc: "satchel", bagCol: 0x3a6e6b, scaleH: 1.02 },
+  { hair: 0x2e2524, coat: 0x5275a3, tr: 0x403e4d, hat: "beret", hatCol: 0xe6a642, skin: 0xe29d6e, style: 2, scaleH: 0.98 },
+  { hair: 0x6b412d, coat: 0x3b8f82, tr: 0x5c4438, hat: "straw", hatCol: 0xd95f4a, skin: 0xf4c090, style: 3, bag: true, bagCol: 0xb8683a, scaleH: 0.99 },
+  { hair: 0x3a2a33, coat: 0xc97488, tr: 0x3c4b61, hat: "bun", skin: 0xf2ba8a, style: 0, acc: "apron", scaleH: 0.96 },
+  { hair: 0x4a3428, coat: 0xb88f46, tr: 0x33474e, hat: "cap", hatCol: 0x9c463d, skin: 0xcf8459, style: 1, acc: "stripe", scaleH: 1.04 },
+  { hair: 0x2d242b, coat: 0x69998a, tr: 0x4d4354, hat: "specs", skin: 0xf5c394, style: 2, acc: "satchel", bagCol: 0x994a42, scaleH: 0.98 },
+  { hair: 0x5e3b2e, coat: 0xdf9444, tr: 0x2f4d63, hat: "bob", skin: 0xe6a273, style: 3, bag: true, bagCol: 0x416e78, scaleH: 1.0 },
+];
 const walkers = Array.from({ length: 13 }, (_, i) => {
-  let o = citizen(outside, (i * 7 + 1) % 10);
+  let o = citizen(outside, i % 10, false, walkerWardrobe[i]);
   streamRig(o);
   return o;
 });
