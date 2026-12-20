@@ -162,7 +162,7 @@ function visitor5(){
 function loft5(){
  let k=state.roomId
  if(!state.inRoom||occupiers5[k]==null||k===4)return tell('到住宅里再按 I。')
- if(occupiers5[k]!==state.id&&k!==0)return panel(homes[k][0],scraps5[k]+' · 拜访时请保留原样。')
+ if(!canDecorate())return panel(homes[k][0],scraps5[k]+' · 拜访时请保留原样。')
  if(seat)rise()
  let c=pad5(k)
  panel('安顿下来','每一件都可以挪动、转向或收起。更换墙裙时保留原有窗框。',[
@@ -180,17 +180,41 @@ function loft5(){
  panel('来坐一小时',known.length?'朋友来坐一小时，最晚到午夜。':'先出门聊聊，认识一位邻居。',known)
  }]])
 }
-function slots5(){
- if(!save())return
- let opts=[]
- for(let i of [1,2]){
- let name=key+'.'+i,raw=localStorage.getItem(name),v=raw&&JSON.parse(raw)
- opts.push(['另存 '+i+(v?' · 覆盖旧记录':''),()=>{
- let write=()=>{try{localStorage.setItem(name,localStorage.getItem(key));tell('已保存到 '+i)}catch{tell('存储不足。')}}
- if(v)panel('覆盖第 '+i+' 份记录？','此操作无法撤销。',[['确认覆盖',write]])
- else write()
- }])
- if(v)opts.push(['读取 '+i+' · '+who(v.id)+' 第'+v.day+'天',()=>panel('回到这一天？','会替换当前的自动进度。',[['确认回读',()=>{localStorage.setItem(key,raw);loading5=true;location.reload()}]])])
- }
- panel('存档抽屉','此浏览器与地址下有一个自动进度、两份手动记录。建议下车后保存。',opts)
+function slots5() {
+  if (!save()) return;
+  const opts = [], warnings = [];
+  for (const i of [1, 2]) {
+    const name = key + "." + i;
+    let raw, snapshot;
+    try {
+      raw = localStorage.getItem(name);
+      if (raw !== null) snapshot = readSave(raw);
+    } catch {
+      warnings.push("第 " + i + " 槽损坏或不可读，已跳过。");
+    }
+    opts.push(["另存 " + i + (raw !== null ? " · 覆盖旧记录" : ""), () => {
+      function write() {
+        try {
+          const current = localStorage.getItem(key);
+          readSave(current);
+          localStorage.setItem(name, current);
+          tell("已保存到 " + i);
+        } catch { tell("未能保存，请检查浏览器存储。"); }
+      }
+      if (raw !== null) panel("覆盖第 " + i + " 份记录？", "此操作无法撤销。", [["确认覆盖", write]]);
+      else write();
+    }]);
+    if (!snapshot) continue;
+    opts.push(["读取 " + i + " · " + who(snapshot.id) + " 第" + snapshot.day + "天", () =>
+      panel("回到这一天？", "会替换当前的自动进度。", [["确认回读", () => {
+        try {
+          const current = localStorage.getItem(name);
+          if (current !== raw) return tell("存档已变动，请重新打开存档抽屉。");
+          localStorage.setItem(key, JSON.stringify(readSave(current)));
+          loading5 = true;
+          location.reload();
+        } catch { tell("第 " + i + " 槽无法读取，已保留自动进度。"); }
+      }]])]);
+  }
+  panel("存档抽屉", "此浏览器与地址下有一个自动进度、两份手动记录。" + warnings.join(" "), opts);
 }

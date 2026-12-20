@@ -1,6 +1,5 @@
 let prevLight = -999,
-  quality = -1,
-  framing = null;
+  quality = -1;
 function resize() {
   let w = innerWidth,
     h = innerHeight;
@@ -55,7 +54,7 @@ function sunlight() {
       ? 0.022
       : vista || lens?.eye[1] > 20
         ? 0.00055
-        : state.mode === 1
+        : activeCamera().mode === 1
           ? 0.006
           : 0.012;
 
@@ -120,14 +119,31 @@ function sunlight() {
   }
 }
 const look = new V();
-function frame() {
+let actualYaw = state.yaw;
+// Test both the intended and the displayed line of sight during a turn.
+function wallLimit(x, z, yaw, limit) {
+  const dx = sin(yaw), dz = cos(yaw);
+  for (const o of stock) {
+    const u = x - o.x, v = z - o.z;
+    if (abs(u) > 22 + o.w / 2 || abs(v) > 22 + o.d / 2 || u * dx + v * dz >= 0) continue;
+    if (o.k === "site" && !(state.mask & 4)) continue;
+    const c = cos(o.rot), s = sin(o.rot);
+    const near = max(abs(u*c - v*s) - o.w/2, abs(u*s + v*c) - o.d/2);
+    if (near >= 3.5) continue;
+    const m = grade(3.5 - near, 0, 3.25);
+    limit.distance = min(limit.distance, 12 - 4*m);
+    limit.tilt = max(limit.tilt, 0.47 + 0.38*m);
+  }
+}
+function frame(dt = 0) {
   let room = state.inRoom,
-    mode = state.mode,
+    camera = activeCamera(),
+    mode = camera.mode,
     first = mode === 3 && !vista;
   hero.visible = !first && !aboard;
-  let a = state.yaw,
-    b = clamp(state.tilt, 0.18, 1.25),
-    d = state.zoom,
+  let a = camera.yaw,
+    b = clamp(camera.tilt, 0.18, 1.25),
+    d = camera.zoom,
     fov = 34,
     h = 0.86;
   if (mode === 1) {
@@ -136,38 +152,26 @@ function frame() {
     b = max(0.65, b);
   }
   if (mode === 2) {
-    d = 3.33;
+    d = 3.33 * camera.zoom / 10;
     fov = 55;
     b = clamp(b * 0.45, 0.147, 0.619);
     h = 1.21;
   }
   if (room && !first) {
     b = max(0.496, b);
-    d = mode === 1 ? 26.9 : mode === 2 ? 3.24 : max(6.65, state.zoom * 0.634);
+    d = mode === 1 ? 26.9 * camera.zoom / 10
+      : mode === 2 ? 3.24 * camera.zoom / 10
+      : max(6.65, camera.zoom * 0.634);
     fov = mode === 1 ? 13 : 44;
   }
   if (!room) h += state.layer ? levels[state.layer] : footY(state.x, state.z);
   if (ride && !first) d *= 1.19;
-  if (!first && !room && !state.layer && !vista && !slice && !aboard && !lens) {
-    // Lift the view before a wall is reached, then cut only where necessary.
-    let X = state.x,
-      Z = state.z;
-    for (let o of stock) {
-      if (abs(o.x - X) > 22 + o.w / 2 || abs(o.z - Z) > 22 + o.d / 2) continue;
-      let u = X - o.x,
-        v = Z - o.z,
-        c = cos(o.rot),
-        s = sin(o.rot);
-      let near = max(
-        abs(u * c - v * s) - o.w / 2,
-        abs(u * s + v * c) - o.d / 2,
-      );
-      if (near < 3.5 && u * sin(a) + v * cos(a) < 0 && mode === 0) {
-        let m = grade(3.5 - near, 0, 3.25);
-        d = min(d, 12 - 4 * m);
-        b = max(b, 0.47 + 0.38 * m);
-      }
-    }
+  // Apply portrait framing before collision limits. Never change the stored camera.
+  const portrait = !lens && !vista && !slice && cam.aspect < 1
+    ? clamp((1 - cam.aspect) / 0.54, 0, 1) : 0;
+  if (!first && !aboard) {
+    fov += portrait * (room ? [5, 3, 6][mode] : [18, 7, 10][mode]);
+    d *= 1 + portrait * (room ? 0.035 : [0.09, 0.04, 0.12][mode]);
   }
   if (vista) {
     d = max(646, 826 / cam.aspect);
@@ -187,24 +191,24 @@ function frame() {
   if (first) {
     h = hero.position.y + (ride ? 1.69 : 1.397);
     d = 0.003;
-    b = state.tilt;
-    fov = 67;
+    b = camera.tilt;
+    fov = 67 + portrait * (room ? 6 : 9);
   }
   if (aboard && !vista) {
     x = aboard.x;
     z = aboard.z;
     h = levels[state.layer] + 1.6 + (state.layer ? 0 : terrain(x, z));
-    d = 19;
-    b = clamp(state.tilt, 0.24, 1.19);
+    d = 1.9 * camera.zoom;
+    b = clamp(camera.tilt, 0.24, 1.19);
     first = false;
-    fov = 44;
+    fov = 44 + portrait * 8;
   }
   if (aboard && onboard) {
     first = true;
     d = 0.002;
-    b = clamp(state.tilt - 0.22, -0.45, 0.54);
+    b = clamp(camera.tilt - 0.22, -0.45, 0.54);
     h = levels[state.layer] + aboard.root.position.y + 1.98;
-    a = state.yaw + aboard.root.rotation.y;
+    a = camera.yaw + aboard.root.rotation.y;
     fov = 81;
   }
   if (slice) {
@@ -216,6 +220,26 @@ function frame() {
     d = 106;
     fov = 37;
   }
+
+  const follow = !first && !aboard && !lens && !vista && !slice;
+  const previous = dt > 0 && follow && framing?.mode === mode ? framing : null;
+  const limit = { distance: d, tilt: -Infinity };
+  const wallsNear = follow && !room && !state.layer && mode === 0;
+  if (wallsNear) wallLimit(x, z, a, limit);
+  if (previous) {
+    const k = 1 - Math.exp(-dt * 16);
+    x = mix(previous.x, x, k);
+    z = mix(previous.z, z, k);
+    h = mix(previous.h, h, k);
+    const arc = a - previous.a;
+    a = previous.a + atan2(sin(arc), cos(arc)) * k;
+    b = mix(previous.b, b, k);
+    if (wallsNear) wallLimit(x, z, a, limit);
+    // Only the outward motion lags. A tighter safety cap wins on this frame.
+    d = min(limit.distance, mix(previous.d, limit.distance, 1 - Math.exp(-dt * 6)));
+  } else d = limit.distance;
+  b = max(b, limit.tilt);
+  framing = follow ? { mode, x, z, h, a, b, d } : null;
 
   let height = d * sin(b);
   at(cam, x + sin(a) * d * cos(b), h + height, z + cos(a) * d * cos(b));
@@ -232,17 +256,19 @@ function frame() {
     cam.fov = fov;
     cam.updateProjectionMatrix();
   }
+  actualYaw = a;
   cam.lookAt(look);
-  let deltaX = cam.position.x - x,
-    deltaZ = cam.position.z - z;
   if (lens) {
     x = look.x;
     z = look.z;
+    h = look.y;
   }
+  const deltaX = cam.position.x - x, deltaZ = cam.position.z - z;
+  height = cam.position.y - h;
   sight.value.set(
-    state.x,
-    hero.position.y + 0.89,
-    state.z,
+    x,
+    h,
+    z,
     first || state.inRoom || vista || slice || lens || aboard || state.layer
       ? 0
       : 1,
@@ -304,7 +330,8 @@ function play(t) {
   if (!paused) tickClock((dt * speed) / 60);
   if (!vista && !slice) step(dt);
   world(dt);
-  frame();
+  frame(dt);
+  updateMini();
   paneView();
   sunlight();
   updateRigs();
@@ -337,12 +364,13 @@ function warmDoor() {
       tilt: 0.72,
     };
     space();
-    frame();
+    frame(0);
     paneView();
     sunlight();
     r.render(scene, cam);
   } finally {
     state = before;
+    invalidateCamera();
     space();
     dirty = true;
   }

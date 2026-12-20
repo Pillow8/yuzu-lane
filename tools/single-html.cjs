@@ -8,10 +8,10 @@ try{
  assert(fs.readFileSync(play,'utf8').includes(fs.readFileSync('dist/lane.js','utf8')))
  const errors=[],web=[]
  for(let i=0;i<2;i++){
-  const b=await chromium.launchPersistentContext(path.join(tmp,'profile'),{executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',offline:true,viewport:{width:1366,height:768}})
+  const b=await chromium.launchPersistentContext(path.join(tmp,'profile'),{...require('./chrome.cjs'),offline:true,viewport:{width:1366,height:768}})
   try{
    const p=b.pages()[0]
-   p.setDefaultTimeout(16000)
+   p.setDefaultTimeout(process.env.COZY_SINGLE_PROCESS ? 60000 : 16000)
    p.on('pageerror',e=>errors.push(e.message))
    p.on('request',r=>{if(r.url()!==url&&!r.url().startsWith('data:'))web.push(r.url().slice(0,100))})
    const hit=async k=>{await p.keyboard.press(k);await p.waitForTimeout(225)}

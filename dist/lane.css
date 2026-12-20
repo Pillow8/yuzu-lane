@@ -124,8 +124,7 @@ kbd {
   color: #345649;
 }
 #toast,
-#prompt,
-#keys {
+#prompt {
   border-radius: 26px;
   padding: 9px 20px;
   background: #223d37db;
@@ -154,8 +153,40 @@ kbd {
   color: white;
   margin-right: 6px;
 }
-#keys {
-  font-size: 13px;
+#dock {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 5px;
+  gap: 2px;
+  border: 1px solid #fff6dbab;
+  border-radius: 25px;
+  background: #fff7e4f2;
+  box-shadow: 0 5px 20px #3927152b;
+  pointer-events: auto;
+}
+#dock button {
+  gap: 5px;
+  padding: 8px 11px;
+  background: transparent;
+  box-shadow: none;
+  white-space: nowrap;
+}
+#dock button:hover { background: #ffe5a1 }
+#dock button[aria-pressed=true], #thumb button[aria-pressed=true] {
+  background: #e9ab47;
+  color: #253f36;
+}
+#dock kbd { font-size: 11px; background: #27594918 }
+footer > button { flex-shrink: 0; white-space: nowrap }
+@media (max-width: 1120px) {
+  #dock button { padding: 7px; gap: 3px }
+  #dock kbd { padding: 2px 4px }
+}
+@media (max-width: 940px) {
+  #hud footer { flex-wrap: wrap; gap: 5px }
+  #dock { order: 1; width: 100% }
+  #prompt { bottom: max(18%, 125px) }
 }
 #splash {
   display: grid;
@@ -248,9 +279,6 @@ dialog a:hover,
   display: none !important;
 }
 @media (max-width: 830px) {
-  #keys {
-    display: none;
-  }
   header {
     gap: 6px;
   }
@@ -356,7 +384,7 @@ input[type="range"] {
 .atlas [data-go]{cursor:pointer}.atlas [data-go]:hover{opacity:.64}
 table{width:100%;font-size:14px;text-align:center;line-height:1.7}tr:nth-child(even){background:#f8dfb6}
 
-#keys{transition:opacity 600ms} summary{cursor:pointer;color:#296956;font-weight:bold;padding:10px 0} body{overscroll-behavior:none}
+summary{cursor:pointer;color:#296956;font-weight:bold;padding:10px 0} body{overscroll-behavior:none}
 #splash:not([hidden]){background:radial-gradient(ellipse at 50% 46%,#ffe9ae,#f4d5ab 53%,#d0b49d);color:#173d39;letter-spacing:.12em}
 #splash img{width:92px;filter:drop-shadow(0 9px 12px #86552447)}
 #splash strong{font-family:Songti SC,serif;letter-spacing:.17em;font-size:40px}
@@ -365,5 +393,21 @@ dialog{border:1px solid #f8e5be;background:linear-gradient(157deg,#fffaed,#faeed
 dialog h2,dialog h1{font-family:Songti SC,serif;letter-spacing:.06em}
 dialog h3{color:#985238}
 #hud button,#prompt{box-shadow:0 3px 12px #31251123}
-#hud footer{opacity:.8}
+#hud #dock button{box-shadow:none}
 #hud #book{background:#fff4de}
+#minimap {
+  position: absolute;
+  top: calc(clamp(14px, 2vw, 32px) + 72px);
+  left: clamp(14px, 2vw, 32px);
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#miniOpen { width: clamp(130px, 14vw, 192px); padding: 5px; border-radius: 19px; background: #fff9e8 }
+#miniOpen svg { display: block; width: 100%; border-radius: 14px; overflow: hidden }
+#miniToggle { background: #214b43e8; color: #fff6dc; padding: 6px 13px; font-size: 12px }
+#miniToggle::before { content: "＋" }
+#miniToggle[aria-expanded=true]::before { content: "−" }
+#toast { max-width: min(52vw, 590px) }

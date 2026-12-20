@@ -304,6 +304,7 @@ function skyStreet() {
 }
 let sunwalk;
 function changeLevel(up, s) {
+  invalidateCamera();
   auto = false;
   state.upper = up;
   locate(s * 4, up ? -148 : -151);

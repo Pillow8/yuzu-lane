@@ -60,7 +60,7 @@ python3 tools/serve.py
 - 也可直接用浏览器打开 [`dist/index.html`](dist/index.html)（注：`file://` 与不同端口的浏览器本地存档相互独立）。
 
 ### 方式三：二次开发与重新构建
-开发构建环境需要 **Node.js**（验证环境为 Node 24）：
+开发构建环境需要 **Python 3** 和 **Node.js**（验证环境为 Node 24）：
 
 ```bash
 npm ci
@@ -70,13 +70,17 @@ npm ci
 - 源码位于 [`src/`](src/)，共 36 个按数字前缀排序的模块（约 9,600 行 JS）。
 - `./tools/build.sh` 会将 `src/*.js` 按顺序合并至 `logs/scene.js`，再由 `esbuild` 打包压缩到 [`dist/lane.js`](dist/lane.js)。
 - `dist/` 下的 `index.html`、`lane.css`、`fruit.svg` 及 `dist/city/`（城市台账、日程、路线数据）修改后直接生效。
-- 如需生成桌面单文件版或移动端触控版，可分别执行：
+- 如需生成桌面单文件版或移动端触控版，请在构建后依次执行：
   ```bash
-  node tools/single-html.cjs   # 生成 Play.html
-  node tools/online.cjs        # 生成带触控面板的 online/index.html
+  python3 tools/windows-player.py  # 同步生成 Play.html 和 Yuzu-Lane-V-Windows.zip
+  node tools/online.cjs            # 校验 Play.html 并生成带触控面板的 online/index.html
+  ./tools/run single node tools/single-html.cjs  # 用本机 Chrome 验证离线运行和存档
+  ./tools/run v110 node tools/verify-v110.cjs   # 验证构建产物、镜头、交互、小地图和触控
   ```
 
 ---
+
+验证脚本默认使用 macOS 上的 Google Chrome。可通过 `COZY_CHROME` 指定 Chromium 可执行文件路径。无法启动多进程浏览器时，可设置 `COZY_SINGLE_PROCESS=1` 使用单进程模式。测试输出按次保存在 `runs/` 下。
 
 ## 常用按键 · Controls
 
@@ -84,6 +88,7 @@ npm ci
 | :--- | :--- |
 | `W A S D` / `Shift` / `Space` | 步行、奔跑、跳跃 |
 | 鼠标拖动 / 方向键 / 滚轮 | 旋转视角、俯仰、缩放 |
+| `K` | 锁定或解锁当前视角，方向键仍可主动调整 |
 | `V` | 切换镜头（斜俯 / 远焦 / 近身 / 第一人称 / 乘客视角） |
 | `E` / `Q` | 与门、设施、车站或居民互动（重叠时 `Q` 优先找人） |
 | `F` / `G` | 车架借还自行车 / 响铃（步行时挥手） |

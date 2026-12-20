@@ -3,11 +3,11 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
 const profile=fs.mkdtempSync(os.tmpdir()+'/yuzu-test-'),R=process.env.RUN
 ;(async()=>{
  try{for(let round=0;round<2;round++){
- let b=await chromium.launchPersistentContext(profile,{viewport:{width:1440,height:900},executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"})
+ let b=await chromium.launchPersistentContext(profile,{viewport:{width:1440,height:900},...require('./chrome.cjs')})
  try{
  let p=b.pages()[0],errors=[]
  p.on('pageerror',e=>errors.push(String(e)))
- p.setDefaultTimeout(6500)
+ p.setDefaultTimeout(process.env.COZY_SINGLE_PROCESS ? 60000 : 6500)
  const wait=()=>p.waitForTimeout(260),shot=n=>p.screenshot({path:R+'/'+n+'.png'}),s=()=>p.evaluate(()=>lane.state),hit=async k=>{await p.keyboard.press(k);await wait()},pick=async n=>{await p.locator('dialog button').filter({hasText:n}).first().click();await wait()}
  await p.goto(process.env.URL||'http://127.0.0.1:8205/')
  await p.waitForFunction(()=>window.lane?.state.steps>8)

@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h:h}"
 export RUN="runs/$(date +%Y%m%d-%H%M%S)-$1-$$"
-mkdir "$RUN"
+mkdir -p "$RUN"
 echo "$RUN"
 shasum -a256 dist/lane.js > "$RUN/build.sha256"
 shift

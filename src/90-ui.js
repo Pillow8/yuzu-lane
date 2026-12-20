@@ -10,6 +10,36 @@ function clock() {
       .join(":")
   );
 }
+function canDecorate() {
+  return state.inRoom && (state.roomId === 0 || (state.roomId !== 4 && occupiers5[state.roomId] === state.id));
+}
+function syncLock(button, label) {
+  const pressed = String(state.camLock);
+  if (button.getAttribute("aria-pressed") !== pressed)
+    button.setAttribute("aria-pressed", pressed);
+  const text = state.camLock ? "已锁定" : "锁视角";
+  if (label.textContent !== text) label.textContent = text;
+}
+const shortcuts = [...$("dock").querySelectorAll("[data-shortcut]")];
+function tapKey(code) {
+  for (const type of ["keydown", "keyup"])
+    window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+}
+for (const b of shortcuts) b.onclick = () => tapKey("Key" + b.dataset.shortcut);
+function updateDock() {
+  for (const b of shortcuts) {
+    const k = b.dataset.shortcut;
+    const show = aboard ? k === "V" || k === "E"
+      : slice ? k === "P"
+      : k === "I" ? canDecorate() : k === "R" ? state.inRoom : k !== "E";
+    if (b.hidden === show) b.hidden = !show;
+    if (k === "V") {
+      const label = aboard ? "车窗" : "视角";
+      if (b.firstElementChild.textContent !== label) b.firstElementChild.textContent = label;
+    }
+    if (k === "K") syncLock(b, b.firstElementChild);
+  }
+}
 function redraw() {
   $("who").textContent =
     (state.inRoom
@@ -33,10 +63,9 @@ function redraw() {
     clock();
   $("purse").innerHTML = "<i>C</i> " + state.wallet[state.id];
   $("energy").textContent = state.eco ? "节能 30" : "流畅 60";
-  $("keys").style.opacity = aboard || elapsed < 18 ? 1 : 0;
-  $("keys").textContent = aboard
-    ? "V 车厢 / 跟车 · E 到站下车"
-    : "WASD 移动 · E 互动 · N 地图 · Y 议事 · I 居家 · Esc 帮助 · H 净屏";
+  updateDock();
+  syncTouch?.();
+  updateMini();
   $("toast").hidden = elapsed > notice;
   let a = $("prompt");
   a.innerHTML = vista
@@ -55,7 +84,7 @@ function redraw() {
         : "中央黄线乘车 · 东侧电梯回站厅";
   if (state.layer === 0 && !a.innerHTML && state.goal && !state.inRoom) {
     let g = state.goal,
-      ang = atan2(g.x - state.x, state.z - g.z) + state.yaw;
+      ang = atan2(g.x - state.x, state.z - g.z) + actualYaw;
     a.innerHTML =
       '<span style="display:inline-block;transform:rotate(' +
       ang +
@@ -68,16 +97,15 @@ function redraw() {
   a.hidden = !a.innerHTML;
 }
 function reset() {
-  aboard = null;
+  const leavingRoom = state.inRoom;
+  if (leavingRoom) captureCamera();
+  leaveVehicle();
   seat = ride = false;
   until = 0;
   state.bike = null;
   state.roomId = 0;
   state.inRoom = false;
-  state.mode = 0;
-  state.yaw = -0.32;
-  state.tilt = 0.55;
-  state.zoom = 14;
+  if (leavingRoom) restoreCamera(false);
   state.facing = 2.66;
   slice = vista = auto = false;
   state.goal = null;
@@ -90,12 +118,12 @@ function reset() {
 }
 function exit() {
   paper.close();
-  held.clear();
+  clearInput();
   save();
   redraw();
 }
 function sheet(t, html) {
-  held.clear();
+  clearInput();
   save();
   paper.innerHTML =
     '<button id="done">回去　×</button><small>人间烟火　/　YUZU LANE V</small><h2>' +
@@ -174,6 +202,7 @@ function clockMenu() {
   });
 }
 function view(i) {
+  invalidateCamera();
   state.mode = i;
   state.tilt = [0.55, 0.686, 0.39, 0.075][i];
   vista = false;
@@ -183,8 +212,8 @@ function view(i) {
 function menu() {
   sheet(
     "歇一会儿",
-    "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
-      row(cameras, "view", null, state.mode) +
+    "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。K 锁视角，V 换视角。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
+      (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁定视角 · 点击解锁 (K)" : "锁定当前视角 (K)") + "</button></div>") +
       "<h3>画质</h3>" +
       row(["低", "中", "高"], "q", null, state.quality) +
       "<br>" +
@@ -201,6 +230,14 @@ function menu() {
     enter(true);
   };
   buttons("view", view);
+  if ($("lockCam"))
+    $("lockCam").onclick = () => {
+      state.camLock = !state.camLock;
+      tell(state.camLock ? "已锁定视角 · 方向键微调" : "已解锁视角");
+      save();
+      redraw();
+      menu();
+    };
   buttons("q", (i) => {
     state.quality = i;
     resize();
@@ -224,7 +261,7 @@ function overview() {
   if (aboard) return tell("先下车再看地图");
   if (state.inRoom) return tell("先走出室内，再看全景");
   vista = !vista;
-  held.clear();
+  invalidateCamera();
   dirty = true;
   redraw();
 }
@@ -254,6 +291,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape") {
     e.preventDefault();
     if (slice) {
+      invalidateCamera();
       slice = false;
       space();
     } else if (vista) overview();
@@ -268,26 +306,39 @@ addEventListener("keydown", (e) => {
     );
   if (e.code === "KeyX" && !state.inRoom && !aboard && !vista) {
     slice = !slice;
-    held.clear();
+    invalidateCamera();
     space();
+    return;
+  }
+  if (e.code === "KeyH") {
+    hud.hidden = !hud.hidden;
+    updateMini();
     return;
   }
   if (slice) {
     if (e.code === "KeyP") photoQueued = true;
-    if (e.code === "KeyH") hud.hidden = !hud.hidden;
     return;
   }
-  if (e.code === "KeyH") hud.hidden = !hud.hidden;
+  if (e.code === "KeyK" && !aboard) {
+    state.camLock = !state.camLock;
+    tell(state.camLock ? "已锁定视角 · 方向键微调" : "已解锁视角");
+    save();
+    redraw();
+    return;
+  }
   if (e.code === "KeyM") overview();
   if (e.code === "KeyT") clockMenu();
   if (e.code === "KeyJ") journal();
   if (aboard && e.code === "KeyV") {
     onboard = !onboard;
-    state.yaw = 2.03;
-    state.tilt = 0.28;
+    vehicleCamera.yaw = onboard ? 2.03 : state.yaw;
+    vehicleCamera.tilt = onboard ? 0.28 : 0.51;
+    invalidateCamera();
   }
   if (!aboard && e.code === "KeyV") view((state.mode + 1) % 4);
   if (e.code === "KeyP" && vista) photoQueued = true;
+  if (vista && e.code === "KeyN") guide();
+  if (vista && e.code === "KeyB") bag();
   if (vista || paper.open) return;
   if (e.code === "KeyR" && state.inRoom) {
     if (seat) rise();
@@ -311,14 +362,15 @@ addEventListener("keydown", (e) => {
     options()
       .find((t) => t.k === e.code.slice(3))
       ?.fn();
-  held.add(e.code);
+  if (/^(Key[WASD]|ShiftLeft|ShiftRight|Arrow(Left|Right|Up|Down))$/.test(e.code)) held.add(e.code);
 });
 addEventListener("keyup", (e) => held.delete(e.code));
 addEventListener("blur", () => {
-  held.clear();
+  clearInput();
   save();
 });
-addEventListener("pagehide", save);
+document.addEventListener("visibilitychange", clearInput);
+addEventListener("pagehide", () => { clearInput(); save(); });
 pad.onpointerdown = (e) => {
   pad.setPointerCapture(e.pointerId);
   document.activeElement?.blur();
@@ -329,15 +381,17 @@ pad.onpointermove = (e) => {
     state.orbit = (state.orbit ?? 0.434) - e.movementX * 0.007;
     return;
   }
-  state.yaw -= e.movementX * 0.006;
-  state.tilt = clamp(
-    state.tilt + e.movementY * (state.mode === 3 ? 0.004 : -0.004),
-    state.mode === 3 ? -0.82 : 0.2,
+  const camera = activeCamera(), first = camera.mode === 3 || onboard;
+  if (!state.camLock || first) camera.yaw -= e.movementX * 0.006;
+  if (e.movementY) camera.tilt = clamp(
+    camera.tilt + e.movementY * (first ? 0.004 : -0.004),
+    first ? -0.82 : 0.2,
     1.235,
   );
 };
 pad.onwheel = (e) => {
-  state.zoom = clamp(state.zoom + e.deltaY * 0.015, 7.4, 23.8);
+  const camera = activeCamera();
+  camera.zoom = clamp(camera.zoom + e.deltaY * 0.015, 7.4, 23.8);
   e.preventDefault();
 };
 window.lane = {
@@ -358,6 +412,7 @@ window.lane = {
       people: npc.map((n) => [n.id, n.o.position.x, n.o.position.z, n.mode]),
       actors5:Number(hero.visible)+(state.inRoom?Number(!!guest5?.visible)+socialProps.filter(a=>a.k===state.roomId).reduce((n,a)=>n+Number(a.host.visible)+Number(a.client.visible),0):walkers.filter(q=>q.visible).length+npc.filter(n=>n.o.visible).length),pass5,tiles5:[...tiles.values()].filter(a=>a.p.visible).length,steps: countFrames,
       ride,
+      rideYaw,
       seat,
       vista,
       elapsed,

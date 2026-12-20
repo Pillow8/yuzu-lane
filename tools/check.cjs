@@ -3,13 +3,12 @@ const { chromium } = require("playwright-core"),
   fs = require("fs")
 module.exports = async (fn, w = 1440, h = 900) => {
   const b = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    args: ["--disable-background-networking"],
+    ...require('./chrome.cjs'),
   })
   try {
     const browserContext = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }),
       p = await browserContext.newPage()
-    p.setDefaultTimeout(12000)
+    p.setDefaultTimeout(process.env.COZY_SINGLE_PROCESS ? 60000 : 12000)
     let errors = []
     p.on("pageerror", (e) => {
       console.log(e.stack)

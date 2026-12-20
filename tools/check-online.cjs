@@ -1,11 +1,12 @@
 const {chromium}=require('playwright-core'),fs=require('fs'),assert=require('node:assert/strict')
 const R=process.env.RUN,url=process.argv[2]||require('url').pathToFileURL(require('path').resolve('online/index.html')).href
 ;(async()=>{
-const b=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'})
-try{
+// A single-process browser cannot recreate its renderer after the last page closes.
 for(const mobile of [true,false]){
+ const b=await chromium.launch(require('./chrome.cjs'))
+ try{
  const p=await b.newPage({hasTouch:mobile,isMobile:mobile,viewport:mobile?{width:844,height:390}:{width:1366,height:768},deviceScaleFactor:mobile?2:1})
- p.setDefaultTimeout(20000)
+ p.setDefaultTimeout(process.env.COZY_SINGLE_PROCESS ? 60000 : 20000)
  const err=[]
  p.on('pageerror',e=>{err.push(e.message);console.log(e.message)})
  const state=()=>p.evaluate(()=>lane.state),wait=n=>p.waitForTimeout(n),shot=name=>p.screenshot({path:R+'/'+name+'.png'})
@@ -30,7 +31,7 @@ for(const mobile of [true,false]){
  await p.setViewportSize({width:390,height:844});await wait(670);await shot('phone');await tap('[data-code=extra]');await tap('button[data-option="0"]');assert((await p.innerText('dialog')).includes('灯下议事簿'));await tap('#done')
  }else{assert.equal(await p.locator('#stick').count(),0);await p.keyboard.press('e');await wait(460);assert((await state()).inRoom);await shot('desktop')}
  assert.deepEqual(err,[]);await p.close()
+ }finally{await b.close()}
 }
 console.log('PASS')
-}finally{await b.close()}
 })()

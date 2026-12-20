@@ -25,6 +25,10 @@ const def = () => ({
   tilt: 0.55,
   zoom: 10,
   mode: 0,
+  camLock: false,
+  camOutdoor: null,
+  camIndoor: null,
+  miniMap: !matchMedia("(pointer:coarse)").matches && !navigator.maxTouchPoints,
   rain: false,
   item: {},
   wallet: residents.map((a) => a.versions[0].balance),
@@ -37,23 +41,97 @@ const def = () => ({
 let state = def(),
   auto = false,
   routePath = [];
+const record = v => !!v && typeof v === "object" && !Array.isArray(v);
+const point = v => record(v) && Number.isFinite(v.x) && Number.isFinite(v.z);
+const indexOfList = (list, i) => Number.isInteger(i) && i >= 0 && i < list.length;
+function cameraFields(v, fallback) {
+  return {
+    mode: [0, 1, 2, 3].includes(v?.mode) ? v.mode : fallback.mode,
+    yaw: Number.isFinite(v?.yaw) ? v.yaw : fallback.yaw,
+    tilt: Number.isFinite(v?.tilt) && v.tilt >= -0.82 && v.tilt <= 1.28 ? v.tilt : fallback.tilt,
+    zoom: Number.isFinite(v?.zoom) && v.zoom >= 7.4 && v.zoom <= 23.8 ? v.zoom : fallback.zoom,
+  };
+}
+function readSave(raw) {
+  const v = JSON.parse(raw), defaults = def();
+  const ten = (a, check) => Array.isArray(a) && a.length === residents.length && a.every(check);
+  if (!record(v) || !indexOfList(residents, v.id) || !indexOfList(homes, v.roomId) ||
+      !indexOfList(levels, v.layer) || typeof v.inRoom !== "boolean" || (v.inRoom && v.layer) ||
+      !Number.isInteger(v.mask) || v.mask < 0 || v.mask > 7 ||
+      !Number.isSafeInteger(v.day) || v.day < 1 || !Number.isFinite(v.time) || v.time < 0 || v.time >= 24 ||
+      !point(v) || abs(v.x) >= (v.layer === 2 ? 257 : 194) || abs(v.z) >= 194 ||
+      ![0, 1, 2].includes(v.quality) || !ten(v.wallet, Number.isFinite) ||
+      !ten(v.memories, m => record(m) && [m.days, m.sent, m.gifts].every(Array.isArray)) ||
+      !Array.isArray(v.visits)) throw Error("无效的居民或场景记录");
+  const out = { ...defaults, ...v, ...cameraFields(v, defaults) };
+  for (const name of ["vehicleCamera", "rideYaw", "joy", "aboard", "onboard"]) delete out[name];
+  if (![out.item, out.forum, out.plots4, out.flat5, out.visitedStalls].every(record) ||
+      ![out.seen, out.mail, out.photos, out.plots, out.volume].every(Array.isArray) ||
+      out.volume.length !== 3 || !out.volume.every(Number.isFinite) ||
+      out.plots.length !== 3 || !out.plots.every(Number.isFinite) ||
+      !Object.values(out.item).every(Number.isFinite) ||
+      !Object.entries(out.plots4).every(([k, q]) => indexOfList(serials, +k) && record(q) &&
+        indexOfList(residents, q.by) && [0, 1].includes(q.k)) ||
+      !Object.entries(out.forum).every(([k, q]) => indexOfList(forums5, +k) && record(q) &&
+        (q.by === -1 || indexOfList(residents, q.by)) && [0, 1, 2].includes(q.choice)) ||
+      !out.mail.every(l => record(l) && indexOfList(residents, l.i)) ||
+      !ten(out.hearts, h => record(h) && Array.isArray(h.recent) && indexOfList(pockets, h.place) &&
+        [h.food, h.company, h.rest, h.bond].every(Number.isFinite)) ||
+      !Object.entries(out.flat5).every(([k, f]) => indexOfList(homes, +k) && record(f) &&
+        Array.isArray(f.stuff) && f.stuff.length === 4 &&
+        f.stuff.every(a => a === null || (point(a) && Number.isInteger(a.r))) &&
+        (!f.guest || (point(f.guest) && indexOfList(residents, f.guest.id))))) throw Error("无效的生活记录");
+  for (const k of ["camLock", "miniMap"])
+    if (typeof out[k] !== "boolean") out[k] = defaults[k];
+  for (const k of ["camOutdoor", "camIndoor"])
+    out[k] = record(v[k]) ? cameraFields(v[k], out) : null;
+  if (!Number.isFinite(out.facing)) out.facing = defaults.facing;
+  if (!Number.isFinite(out.orbit)) delete out.orbit;
+  if (!point(out.bike)) out.bike = null;
+  if (!point(out.goal) || typeof out.goal.name !== "string" || /[<>]/.test(out.goal.name)) out.goal = null;
+  return out;
+}
 try {
-  let v = JSON.parse(localStorage.getItem(key));
-  if (
-    v &&
-    residents[v.id] &&
-    Number.isFinite(v.x + v.z + v.yaw + v.tilt + v.zoom + v.time) &&
-    abs(v.x) < (v.layer === 2 ? 257 : 194) &&
-    abs(v.z) < 194 &&
-    Array.isArray(v.memories) &&
-    v.memories.length === 10 &&
-    Array.isArray(v.visits) &&
-    homes[v.roomId] &&
-    v.wallet?.length === 10 &&
-    [0, 1, 2].includes(v.quality)
-  )
-    state = { ...state, ...v };
-} catch {}
+  const raw = localStorage.getItem(key);
+  if (raw !== null) state = readSave(raw);
+} catch { /* Keep the playable defaults when storage is unavailable or corrupt. */ }
+
+const joy = { x: 0, y: 0, run: false, active: false };
+let resetTouch, syncTouch;
+let vehicleCamera = null, rideYaw = 0, framing = null;
+const activeCamera = () => vehicleCamera || state;
+function captureCamera() {
+  if (!state.camLock && !vehicleCamera)
+    state[state.inRoom ? "camIndoor" : "camOutdoor"] = cameraFields(state, state);
+}
+function restoreCamera(indoor) {
+  const saved = indoor ? state.camIndoor : state.camOutdoor;
+  if (!state.camLock && saved) Object.assign(state, saved);
+  invalidateCamera();
+}
+function invalidateCamera() {
+  framing = null;
+  clearInput();
+}
+function clearJoy() {
+  joy.x = joy.y = 0;
+  joy.active = joy.run = false;
+}
+function clearInput() {
+  held.clear();
+  clearJoy();
+  resetTouch?.();
+}
+function setLens(next) {
+  lens = next;
+  invalidateCamera();
+  dirty = true;
+}
+function leaveVehicle() {
+  aboard = vehicleCamera = null;
+  onboard = false;
+  invalidateCamera();
+}
 let hero,
   ride = false,
   seat = false,
@@ -102,6 +180,7 @@ function pose(name, d = 1.71) {
   until = elapsed + d;
 }
 function choose(id) {
+  invalidateCamera();
   if (hero) hero.removeFromParent();
   state.id = id;
   hero = citizen(scene, id, true);
@@ -197,11 +276,10 @@ function enter(flag, k = 0) {
   const home = homes[flag ? k : state.roomId];
   state.roomId = k;
   if (flag && !state.visits.includes(k)) state.visits.push(k);
+  captureCamera();
   state.inRoom = flag;
+  restoreCamera(flag);
   space();
-  state.yaw = flag ? -0.22 : -0.32;
-  state.tilt = flag ? 0.721 : 0.55;
-  state.mode = 0;
   state.facing = flag ? P : 0;
   locate(flag ? 0 : home[1], flag ? home[4] - 0.69 : home[2]);
   tell(flag ? home[0] + " · R 看看屋里" : "回到" + zones[zone()]);
@@ -258,6 +336,10 @@ function bikePoint() {
   ];
   return a.sort((a, b) => distance(a) - distance(b))[0];
 }
+function canBorrow() {
+  return !state.inRoom && state.layer === 0 && !state.upper && !aboard && !ride && !seat &&
+    distance(bikePoint()) < 2.322;
+}
 function options() {
   if (state.upper)
     return [
@@ -267,8 +349,6 @@ function options() {
         fn: () => changeLevel(false, Math.sign(state.x) || 1),
       },
     ];
-  const train = travel();
-  if (train) return train;
   if (ride) return [{ k: "F", name: "停车", fn: mount }];
   if (seat) return [{ k: "E", name: "起身", fn: rise }];
   if (state.inRoom && state.roomId)
@@ -282,33 +362,25 @@ function options() {
             : houseMenu,
       },
     ];
-  let all = places.filter(
-    (a) =>
-      (state.mask & 4 || !a.name.includes("更新住宅")) &&
-      a.room === state.inRoom &&
-      distance(a) <= a.reach,
-  );
+  const transitAction = travel();
+  if (aboard || state.layer !== 0)
+    return transitAction ? [{ ...transitAction, k: "E" }] : [];
+
+  const spot = transitAction || places
+    .filter(a => (state.mask & 4 || !a.name.includes("更新住宅")) &&
+      a.room === state.inRoom && distance(a) <= a.reach)
+    .sort((a, b) => distance(a) - distance(b))[0];
+  const res = spot ? [{ ...spot, k: "E" }] : [];
   if (!state.inRoom) {
-    for (let n of npc)
-      if (n.o.visible) {
-        let a = { x: n.o.position.x, z: n.o.position.z };
-        if (distance(a) < 1.86)
-          all.push({
-            ...a,
-            name: "跟" + residents[n.id].name + "打招呼",
-            fn: () => {
-              chat(n);
-            },
-          });
-      }
+    const near = npc.filter(n => n.o.visible && distance(n.o.position) < 1.86)
+      .sort((a, b) => distance(a.o.position) - distance(b.o.position))[0];
+    if (near) res.push({
+      k: spot ? "Q" : "E",
+      name: "跟" + who(near.id) + "打招呼",
+      fn: () => chat(near),
+    });
   }
-  all.sort((a, b) => distance(a) - distance(b));
-  let near = all.find((t) => t.name.startsWith("跟")),
-    spot = all.find((t) => t !== near && !t.name.startsWith("跟"));
-  let res = all.length ? [{ k: "E", ...(spot || near) }] : [];
-  if (spot && near) res.push({ k: "Q", ...near });
-  if (!state.inRoom && distance(bikePoint()) < 2.322)
-    res.push({ k: "F", name: "骑上单车", fn: mount });
+  if (canBorrow()) res.push({ k: "F", name: "骑上单车", fn: mount });
   return res;
 }
 let standPoint;
@@ -334,6 +406,7 @@ function rise() {
 }
 function mount() {
   if (!ride) {
+    if (!canBorrow()) return;
     const offset = bikePoint();
     // first prefer a marked spot on the side of the rack facing the road
     let found = false;
@@ -366,7 +439,9 @@ function mount() {
   ride = !ride;
   pace = 0;
   state.bike = { x: state.x, z: state.z };
-  state.facing = P + state.yaw;
+  if (ride) rideYaw = state.yaw;
+  state.facing = P + rideYaw;
+  invalidateCamera();
   if (ride) tell("W 加速　S 刹车或倒车　A / D 转向　F 停车");
   else {
     let x = state.x,
@@ -384,20 +459,23 @@ function mount() {
 }
 function step(dt) {
   const down = (k) => Number(held.has(k)),
-    a = down("KeyD") - down("KeyA"),
-    b = down("KeyW") - down("KeyS");
-  state.yaw += dt * 1.76 * (down("ArrowLeft") - down("ArrowRight"));
-  state.tilt = clamp(
-    state.tilt + dt * (down("ArrowDown") - down("ArrowUp")),
-    -0.52,
+    keyboard = down("KeyD") || down("KeyA") || down("KeyW") || down("KeyS"),
+    a = keyboard ? down("KeyD") - down("KeyA") : joy.x,
+    b = keyboard ? down("KeyW") - down("KeyS") : ride && abs(joy.y) < 0.14 ? 0 : joy.y;
+  const camera = activeCamera();
+  camera.yaw += dt * 1.76 * (down("ArrowLeft") - down("ArrowRight"));
+  camera.tilt = clamp(
+    camera.tilt + dt * (down("ArrowDown") - down("ArrowUp")),
+    -0.82,
     1.28,
   );
   if (aboard) return;
-  let s =
-    (dt * (down("ShiftLeft") || down("ShiftRight") ? 4.64 : 2.25)) /
-    max(hypot(a, b), 1);
+  const run = keyboard ? down("ShiftLeft") || down("ShiftRight") : joy.run;
+  const s = dt * (run ? 4.64 : 2.25) / (keyboard ? max(hypot(a, b), 1) : 1);
   if (ride) {
-    state.yaw -= a * dt * (1.74 - 0.082 * abs(pace));
+    const turn = a * dt * (1.74 - 0.082 * abs(pace));
+    rideYaw -= turn;
+    if (!state.camLock) state.yaw -= turn;
     pace = clamp(
       pace +
         dt * (4.43 * b - (b ? 0 : Math.sign(pace) * min(3.41, abs(pace) / dt))),
@@ -407,7 +485,7 @@ function step(dt) {
   }
   let f = ride ? dt * pace : b * s,
     q = ride ? 0 : a * s,
-    y = state.yaw,
+    y = ride ? rideYaw : state.yaw,
     dx = q * cos(y) - f * sin(y),
     dz = -q * sin(y) - f * cos(y);
   if (seat) {
@@ -468,7 +546,7 @@ function step(dt) {
     );
   }
   if (ride) {
-    state.facing = state.yaw + P;
+    state.facing = rideYaw + P;
     if (d === 0) pace *= 0.65;
   } else if (d > 0.0001) {
     let a = atan2(dx, dz) - state.facing;

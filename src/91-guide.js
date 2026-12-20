@@ -119,6 +119,106 @@ function pin(name, x, z, follow = false) {
   routePath = auto ? plan(state.goal) : [];
   tell(auto ? "跟走中 · WASD 可接手" : "已标记 " + name);
 }
+// The atlas is north-positive. World actors, doors and waiting points already use z.
+const atlasBoxes = A.places.flatMap((place, i) =>
+  place.box.map(([a, b, c, d]) => ({ place, i, x: a, z: -d, w: c - a, h: d - b })));
+const mapBase = '<rect x="-192" y="-192" width="384" height="360" rx="13" fill="#ffebc7"/>' +
+  '<path d="M-192 83H192" stroke="#74bbca" stroke-width="30"/>' +
+  A.roads.map(([a, b, c, d]) => `<path stroke="#beb6a3" stroke-width="7" d="M${a} ${-b}L${c} ${-d}"/>`).join("");
+function mapBlocks(tag) {
+  return atlasBoxes.map(({ place: p, i, x, z, w, h }) => {
+    const rect = `<rect x="${x}" y="${z}" width="${w}" height="${h}" rx="3" fill="#${p.color}" opacity="${tag && state.seen.includes(i) ? .89 : .56}"/>`;
+    if (!tag) return rect;
+    return `<g data-go="${tag(p.name, p.entry[0], -p.entry[1])}">${rect}<text x="${x + w/2}" y="${z + h/2 + 2}">${w < 25 ? p.id : p.name}</text></g>`;
+  }).join("");
+}
+function mapStops(line, tag) {
+  return line.stops.filter(([x,,name]) => name && abs(x) <= 192).map(([x,,name,z]) => {
+    const go = tag ? `data-go="${line.layer ? tag("M1  潮门  Quay", 26.5, 32) : tag(station5(line,name,z), x,z)}"` : "";
+    return `<circle ${go} cx="${x}" cy="${z}" r="${tag ? 2.8 : 5}" fill="white" stroke="#244e48" stroke-width="${tag ? 1 : 2}"/>`;
+  }).join("");
+}
+function clearClosedGoal() {
+  const g = state.goal;
+  if (g && !(state.mask & 4) && homes.some(([name,x,z],i) =>
+      suites[i]?.policyC && (g.name === name || (g.x === x && g.z === z)))) {
+    state.goal = null;
+    routePath = [];
+    auto = false;
+  }
+}
+clearClosedGoal();
+const mini = $("minimap"), miniOpen = $("miniOpen"), miniToggle = $("miniToggle");
+miniOpen.innerHTML = `<svg viewBox="-196 -196 392 368" aria-hidden="true">
+  <g id="miniBase">${mapBase}${mapBlocks()}</g>
+  <g id="miniPolicy" stroke-linecap="round">
+    <path id="miniGate" d="M-146 -39h14" stroke-width="7"/>
+    <path id="miniBridge" d="M-10 67v32" stroke="#fff7cd" stroke-width="7"/>
+  </g>
+  <g id="miniStops">${ways.map(l => mapStops(l)).join("")}</g>
+  <g id="miniHomes" fill="#ffca43" stroke="#815120" stroke-width="1.8">
+    ${homes.map(([,x,z],i) => `<circle data-home="${i}" cx="${x}" cy="${z}" r="4.4"/>`).join("")}
+  </g>
+  <g id="miniPeople" fill="#245e58" stroke="#ffffec" stroke-width="1.8">
+    ${npc.map(n => `<circle r="5"><title>${who(n.id)}</title></circle>`).join("")}
+  </g>
+  <g id="miniGoal" fill="#a33566" stroke="white" stroke-width="3">
+    <circle r="10" fill="none" stroke="#a33566" stroke-width="5"/>
+    <path d="M0 -13L10 9L0 5L-10 9Z"/>
+  </g>
+  <g id="miniPlayer">
+    <path d="M0 0L-27 -41Q0 -57 27 -41Z" fill="#d4432f" fill-opacity=".45" stroke="#fff4dc" stroke-width="2"/>
+    <circle r="9" fill="#d4432f" stroke="#fff" stroke-width="4"/>
+  </g>
+</svg>`;
+const miniDots = [...$("miniPeople").children];
+let miniMask = -1;
+function attr(node, key, value) {
+  if (node.getAttribute(key) !== String(value)) node.setAttribute(key, value);
+}
+function updateMini() {
+  const hide = state.inRoom || !!state.layer || vista || slice || hud.hidden || !!lens;
+  if (mini.hidden !== hide) mini.hidden = hide;
+  if (hide) return;
+  if (miniOpen.hidden === state.miniMap) miniOpen.hidden = !state.miniMap;
+  attr(miniToggle, "aria-expanded", state.miniMap);
+  const label = state.miniMap ? "收起地图" : "小地图";
+  if (miniToggle.textContent !== label) miniToggle.textContent = label;
+  if (!state.miniMap) return;
+  if (miniMask !== state.mask) {
+    miniMask = state.mask;
+    attr($("miniGate"), "stroke", miniMask & 1 ? "#268868" : "#aa4832");
+    attr($("miniBridge"), "display", miniMask & 2 ? "inline" : "none");
+    attr($("miniHomes").children[7], "display", miniMask & 4 ? "inline" : "none");
+  }
+  const pos = (x,z) => `translate(${x.toFixed(2)} ${z.toFixed(2)})`;
+  for (const n of npc) {
+    const { x, z } = n.o.position;
+    attr(miniDots[n.id], "transform", pos(x,z));
+  }
+  const { x, z } = aboard || state;
+  attr($("miniPlayer"), "transform", pos(x,z) + ` rotate(${-actualYaw * 180 / P})`);
+  const g = state.goal, marker = $("miniGoal");
+  attr(marker, "display", g ? "inline" : "none");
+  if (!g) return;
+  const edge = abs(g.x) > 192 || g.z < -192 || g.z > 168;
+  attr(marker.firstElementChild, "display", edge ? "none" : "inline");
+  attr(marker.lastElementChild, "display", edge ? "inline" : "none");
+  const angle = atan2(g.x - x, z - g.z) * 180 / P;
+  attr(marker, "transform", edge ? pos(clamp(g.x,-180,180),clamp(g.z,-180,156)) + ` rotate(${angle})` : pos(g.x,g.z));
+}
+for (const type of ["pointerdown","pointerup","click"])
+  mini.addEventListener(type, e => e.stopPropagation());
+mini.addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "Enter") e.stopPropagation();
+});
+miniOpen.onclick = guide;
+miniToggle.onclick = () => {
+  state.miniMap = !state.miniMap;
+  updateMini();
+  save();
+};
+
 function guide() {
   let x = aboard?.x ?? (state.inRoom ? homes[state.roomId][1] : state.x),
     z = aboard?.z ?? (state.inRoom ? homes[state.roomId][2] : state.z);
@@ -130,45 +230,7 @@ function guide() {
   };
   let route = (name, x, z) =>
     '<button data-go="' + tag(name, x, z) + '">' + name + "</button>";
-  let svg =
-    '<svg viewBox="-196 -196 392 368" class="atlas"><rect x="-192" y="-192" width="384" height="360" rx="13" fill="#ffebc7"/><path d="M-192 83H192" stroke="#74bbca" stroke-width="30"/>';
-  for (let [a, b, c, d] of A.roads)
-    svg +=
-      '<path stroke="#beb6a3" stroke-width="7" d="M' +
-      a +
-      " " +
-      -b +
-      "L" +
-      c +
-      " " +
-      -d +
-      '"/>';
-  for (let [i, p] of A.places.entries())
-    for (let [a, b, c, d] of p.box) {
-      let l = tag(p.name, p.entry[0], -p.entry[1]);
-      svg +=
-        '<g data-go="' +
-        l +
-        '"><rect x="' +
-        a +
-        '" y="' +
-        -d +
-        '" width="' +
-        (c - a) +
-        '" height="' +
-        (d - b) +
-        '" fill="#' +
-        p.color +
-        '" opacity="' +
-        (state.seen.includes(i) ? 0.89 : 0.56) +
-        '" rx="3"/><text x="' +
-        (a + c) / 2 +
-        '" y="' +
-        (2 - (b + d) / 2) +
-        '">' +
-        (c - a < 25 ? p.id : p.name) +
-        "</text></g>";
-    }
+  let svg = '<svg viewBox="-196 -196 392 368" class="atlas">' + mapBase + mapBlocks(tag);
   for (let [j, l] of ways.entries()) {
     svg +=
       '<path fill="none" stroke="' +
@@ -176,16 +238,7 @@ function guide() {
       '" stroke-width="2.3" d="' +
       ["M-148 0H170", "M174 40H23V44H174", "M19 70L42 96", "M-32 48H32"][j] +
       '"/>';
-    for (let [a, b, t, z0] of l.stops)
-      if (t && abs(a)<=192)
-        svg +=
-          '<circle data-go="' +
-          tag(l.layer?"M1  潮门  Quay":station5(l,t,z0), l.layer ? 26.5 : a, l.layer ? 32 : z0) +
-          '" cx="' +
-          a +
-          '" cy="' +
-          b +
-          '" r="2.8" fill="white" stroke="#244e48"/>';
+    svg += mapStops(l, tag);
   }
   let roomsUI = homes
     .map(([t, x, z], i) => {
@@ -376,6 +429,8 @@ function survey(i) {
       return panel("请先走到地面安全处", "过桥、乘车、入室和门下不能切换。");
     let old = state.mask;
     state.mask ^= 1 << j;
+    clearClosedGoal();
+    updateMini();
     residents.forEach(
       (a, k) =>
         (state.wallet[k] +=

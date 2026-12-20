@@ -9,10 +9,6 @@ if (touchLane) {
   dock.id='thumb'
   hud.append(stick,dock)
   const hints=document.getElementById('prompt')
-  function tapKey(code){
-    for(const type of ['keydown','keyup'])
-      window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}))
-  }
   function addButton(label,code){
     const b=document.createElement('button')
     b.textContent=label;b.dataset.code=code
@@ -21,7 +17,8 @@ if (touchLane) {
     return b
   }
   const indoor=addButton('屋里','KeyR'),decor=addButton('布置','KeyI')
-  addButton('地图','KeyN');addButton('视角','KeyV')
+  addButton('地图','KeyN');const viewButton=addButton('视角','KeyV')
+  const lock=addButton('锁视角','KeyK')
   const jumpButton=addButton('跳','Space')
   const extra=addButton('更多','extra')
   extra.onclick=()=>{
@@ -30,10 +27,14 @@ if (touchLane) {
     ].map(([t,k])=>[t,()=>tapKey('Key'+k)]))
   }
   const layout=()=>{
-    indoor.hidden=decor.hidden=!state.inRoom
+    indoor.hidden=!state.inRoom
+    decor.hidden=!canDecorate()
+    lock.hidden=!!aboard||slice
+    syncLock(lock,lock)
     jumpButton.hidden=state.inRoom||!!aboard||ride
     stick.hidden=!!aboard||vista||slice
-    for(let b of dock.children)if(b.dataset.code==='KeyV')b.textContent=aboard?'车窗':'视角'
+    const label=aboard?'车窗':'视角'
+    if(viewButton.textContent!==label)viewButton.textContent=label
   }
   // Avoid re-creating the element being pressed while the desktop HUD refreshes.
   const actions=document.createElement('div')
@@ -57,31 +58,28 @@ if (touchLane) {
   new MutationObserver(syncActions).observe(hints,{childList:true})
   syncActions()
   let pointer=null
-  const moving=new Set()
-  function holdKey(code,on){
-    if(on){held.add(code);moving.add(code)}
-    else if(moving.delete(code))held.delete(code)
-  }
   function resetStick(){
     pointer=null
-    moving.forEach(code=>held.delete(code));moving.clear()
+    clearJoy()
     stick.firstChild.style.transform=''
   }
   function move(e){
     if(pointer!==e.pointerId)return
-    let rect=stick.getBoundingClientRect()
-    let dx=e.clientX-rect.x-rect.width/2,dy=e.clientY-rect.y-rect.height/2
-    const len=Math.hypot(dx,dy),r=rect.width*.33,scale=Math.min(1,r/(len||1))
-    dx*=scale;dy*=scale
-    stick.firstChild.style.transform='translate('+dx+'px,'+dy+'px)'
-    holdKey('KeyA',dx<-.34*r);holdKey('KeyD',dx>.34*r)
-    holdKey('KeyW',dy<-.34*r);holdKey('KeyS',dy>.34*r)
-    holdKey('ShiftLeft',len>r*1.12)
+    const rect=stick.getBoundingClientRect(),r=rect.width*.33
+    const dx=e.clientX-rect.x-rect.width/2,dy=e.clientY-rect.y-rect.height/2
+    const len=Math.hypot(dx,dy),mag=Math.min(1,len/r)
+    const scale=Math.min(1,r/(len||1))
+    stick.firstChild.style.transform='translate('+dx*scale+'px,'+dy*scale+'px)'
+    if(mag<=.14)return clearJoy()
+    const gain=(mag-.14)/(.86*len)
+    joy.x=dx*gain
+    joy.y=-dy*gain
+    joy.run=joy.run?mag>.84:mag>=.92
+    joy.active=true
   }
   stick.onpointerdown=e=>{if(pointer!==null)return;pointer=e.pointerId;stick.setPointerCapture(pointer);move(e)}
   stick.onpointermove=move
   stick.onpointerup=stick.onlostpointercapture=stick.onpointercancel=e=>{if(pointer===e.pointerId)resetStick()}
-  new MutationObserver(()=>{if(paper.open)resetStick()}).observe(paper,{attributes:true,attributeFilter:['open']})
   const fingers=new Map(),oldMove=pad.onpointermove
   function gap(){const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
   pad.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})})
@@ -92,9 +90,9 @@ if (touchLane) {
     if(!prev)return
     const start=fingers.size===2?gap():0
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
-    if(start){state.zoom=clamp(state.zoom+(start-gap())*.047,7.4,23.8);return}
+    if(start){const camera=activeCamera();camera.zoom=clamp(camera.zoom+(start-gap())*.047,7.4,23.8);return}
     if(fingers.size===1)oldMove.call(pad,{pointerId:e.pointerId,buttons:1,movementX:e.clientX-prev.x,movementY:e.clientY-prev.y})
   }
-  const clear=()=>{resetStick();fingers.clear()}
-  addEventListener('blur',clear);document.addEventListener('visibilitychange',clear)
+  resetTouch=()=>{resetStick();fingers.clear()}
+  syncTouch=layout
 }

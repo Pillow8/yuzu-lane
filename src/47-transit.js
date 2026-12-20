@@ -381,85 +381,77 @@ function travel() {
       let s = port(l, l.index),
         here = l.wait > 0.42 && s[2];
       if (aboard === l)
-        return [
-          {
-            k: "E",
-            name: here
-              ? "在 " + s[2] + " 下车"
-              : l.code === "M1" && abs(l.x) > 190
-                ? "市界外 · 东郊折返段"
-                : l.code + " " + l.name + " · 行驶中",
-            fn: () => {
-              if (!here) return tell("请等车辆停稳");
-              onboard = false;
-              aboard = null;
-              locate(s[0], s[3]);
-              save();
-              fx("bell");
-            },
+        return {
+          kind: "vehicle",
+          name: here
+            ? "在 " + s[2] + " 下车"
+            : l.code === "M1" && abs(l.x) > 190
+              ? "市界外 · 东郊折返段"
+              : l.code + " " + l.name + " · 行驶中",
+          fn: () => {
+            if (!here) return tell("请等车辆停稳");
+            leaveVehicle();
+            locate(s[0], s[3]);
+            save();
+            fx("bell");
           },
-        ];
+        };
       if (aboard) continue;
       for (let a of l.stops)
         if (a[2] && hypot(state.x - a[0], state.z - a[3]) < 3) {
           let ok = l.open && here && s === a;
-          return [
-            {
-              k: "E",
-              name:
-                l.code +
-                " " +
-                a[2] +
-                (ok ? " · 上车" : l.open ? " · 候车" : " · 停运"),
-              fn: () => {
-                if (!ok)
-                  return tell(
-                    l.name +
-                      " · " +
-                      l.hours.join("—") +
-                      " 时  /  " +
-                      l.stops
-                        .filter((v) => v[2])
-                        .map((v) => v[2])
-                        .join(" → "),
-                  );
-                auto = false;
-                aboard = l;
-                onboard = false;
-                tell("按 V 看车厢 · 拖动旋转视线");
-                fx("bell");
-                mark(l.code);
-                state.mode = 0;
-                state.tilt = 0.51;
-              },
+          return {
+            kind: "station",
+            name:
+              l.code +
+              " " +
+              a[2] +
+              (ok ? " · 上车" : l.open ? " · 候车" : " · 停运"),
+            fn: () => {
+              if (!ok)
+                return tell(
+                  l.name +
+                    " · " +
+                    l.hours.join("—") +
+                    " 时  /  " +
+                    l.stops
+                      .filter((v) => v[2])
+                      .map((v) => v[2])
+                      .join(" → "),
+                );
+              auto = false;
+              aboard = l;
+              onboard = false;
+              tell("按 V 看车厢 · 拖动旋转视线");
+              fx("bell");
+              mark(l.code);
+              vehicleCamera = { mode: 0, yaw: state.yaw, tilt: 0.51, zoom: 10 };
+              invalidateCamera();
             },
-          ];
+          };
         }
     }
   for (let a of lifts)
     if (a.i === state.layer && hypot(a.x - state.x, a.z - state.z) < 1.95)
-      return [
-        {
-          k: "E",
-          name: a.label,
-          fn: () => {
-            auto = false;
-            state.layer = a.j;
-            locate(a.X, a.Z + 0.69);
-            space();
-            fx("door");
-            save();
-            tell(floorNames[a.j]);
-          },
+      return {
+        kind: "lift",
+        name: a.label,
+        fn: () => {
+          auto = false;
+          invalidateCamera();
+          state.layer = a.j;
+          locate(a.X, a.Z + 0.69);
+          space();
+          fx("door");
+          save();
+          tell(floorNames[a.j]);
         },
-      ];
+      };
   if (state.layer === 1 && distance({ x: 15, z: 48 }) < 3)
-    return [
-      {
-        k: "E",
-        name: "地下书摊",
-        fn: () => market("地下书摊", 6, 22, ["旧画报", 7]),
-      },
-    ];
-  if (state.layer) return [];
+    return {
+      kind: "facility",
+      name: "地下书摊",
+      fn: () => market("地下书摊", 6, 22, ["旧画报", 7]),
+    };
+  return null;
 }

@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 from base64 import b64encode
 from hashlib import sha256
-import re
+import re, sys
 root=Path(__file__).resolve().parent.parent
 dist=root/'dist'
 page=(dist/'index.html').read_text(encoding='utf8')
@@ -44,6 +44,11 @@ guide=re.sub(r'^#+ |^\|[-|]+\|$', '',guide, flags=re.M)
 guide=re.sub(r'^\|(.+)\|$',lambda m:m.group(1).replace('|','　'),guide,flags=re.M)
 license=(dist/'THREE-LICENSE.txt').read_text(encoding='utf8')
 page=page.replace('</body>','<template id="three-license">'+license+'</template></body>')
+play=root/'Play.html'
+if '--check' in sys.argv:
+    if not play.exists() or play.read_bytes()!=page.encode('utf8'):
+        sys.exit('Play.html 缺失或与 dist 不匹配，请依次运行 ./tools/build.sh 和 python3 tools/windows-player.py')
+    sys.exit(0)
 out=root/'Yuzu-Lane-V-Windows.zip'
 items={'Play.html':page.encode('utf8'),'README.txt':(intro+guide).replace('\n','\r\n').encode('utf-8-sig'),'THREE-LICENSE.txt':license.replace('\n','\r\n').encode('utf-8-sig')}
 with ZipFile(out.with_suffix('.tmp'),'w',compression=ZIP_DEFLATED,compresslevel=9) as z:
@@ -54,5 +59,7 @@ with ZipFile(out.with_suffix('.tmp'),'w',compression=ZIP_DEFLATED,compresslevel=
         z.writestr(info,data,compress_type=ZIP_DEFLATED,compresslevel=9)
 with ZipFile(out.with_suffix('.tmp')) as z:
     assert z.testzip() is None and len(z.infolist())==3
+play.with_suffix('.tmp').write_bytes(items['Play.html'])
+play.with_suffix('.tmp').replace(play)
 out.with_suffix('.tmp').replace(out)
 print(out, out.stat().st_size, sha256(out.read_bytes()).hexdigest())

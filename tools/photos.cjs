@@ -17,10 +17,11 @@ for(let [i,t] of [0,1,2,3,4].entries())shots['sky'+i]=[112,2.3,-31,126,2,-34,56,
 require('./check.cjs')(async({p,open,press,wait,fs,state})=>{
 if(process.env.STOOP)for(let k in shots)if(/^(time|sky[0-4])/.test(k))shots[k]=[116.15,3.03,-28.78,130.7,1.79,-33.85,53,...shots[k].slice(7)]
 let src=fs.readFileSync((base?'../Cozy-IV/':'')+'logs/scene.js','utf8')+`
+const setLensPhoto=typeof setLens==="function"?setLens:next=>{lens=next;dirty=true};
 window.eye5=(x,z,l,t,c,m,f,w=0)=>{
- exit();state.upper=false;slice=vista=ride=aboard=auto=false;state.inRoom=false;state.layer=l;state.weather=w;state.rain=w===1||w===2;state.time=t;paused=true;space();locate(x,z);lens=c?{eye:c,look:m,fov:f,hero:false}:null;dirty=true;
+ exit();state.upper=false;slice=vista=ride=aboard=auto=false;state.inRoom=false;state.layer=l;state.weather=w;state.rain=w===1||w===2;state.time=t;paused=true;space();locate(x,z);setLensPhoto(c?{eye:c,look:m,fov:f,hero:false}:null);
 }
-window.room5=i=>{lens=null;state.layer=0;state.time=10;state.weather=0;state.rain=false;state.mask=7;enter(true,i)}
+window.room5=i=>{setLensPhoto(null);state.layer=0;state.time=10;state.weather=0;state.rain=false;state.mask=7;enter(true,i)}
 window.rnd5=(x,z,y,h)=>{eye5(-145,-21,0,10);let q=plan({x,z}),v=q.at(-1);if(!v)return null;eye5(...v,0,10);Object.assign(state,{yaw:y,tilt:h,zoom:12});return [v,q.length,q.filter(k=>!valid(...k)).length]}
 `
 let body=require('esbuild').buildSync({stdin:{contents:src,resolveDir:process.cwd()+'/logs'},bundle:true,write:false}).outputFiles[0].text

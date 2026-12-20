@@ -22,12 +22,27 @@
           <svg viewBox="0 0 26 26"><path d="M3 6h20M3 13h20M3 20h20" /></svg>
         </button>
       </header>
+      <aside id="minimap" aria-label="实时小地图" hidden>
+        <button id="miniOpen" aria-label="展开大地图" title="展开大地图 N"></button>
+        <button id="miniToggle" aria-controls="miniOpen">小地图</button>
+      </aside>
       <div id="toast" hidden></div>
       <div id="prompt" hidden></div>
       <footer>
-        <button id="map">⌖　全景 <kbd>M</kbd></button
-        ><span id="keys">WASD 移动 · E 互动 · R 屋里 · B 物品 · J 街坊 · U 研究 · N 地图 · P 拍照</span
-        ><button id="energy">节能 30</button>
+        <button id="map">⌖　全景 <kbd>M</kbd></button>
+        <nav id="dock" aria-label="快捷栏">
+          <button data-shortcut="N">地图 <kbd>N</kbd></button>
+          <button data-shortcut="J">手账 <kbd>J</kbd></button>
+          <button data-shortcut="B">背包 <kbd>B</kbd></button>
+          <button data-shortcut="Y">议事 <kbd>Y</kbd></button>
+          <button data-shortcut="R" hidden>屋里 <kbd>R</kbd></button>
+          <button data-shortcut="I" hidden>布置 <kbd>I</kbd></button>
+          <button data-shortcut="V"><span>视角</span> <kbd>V</kbd></button>
+          <button data-shortcut="K" aria-pressed="false"><span>锁视角</span> <kbd>K</kbd></button>
+          <button data-shortcut="P">拍照 <kbd>P</kbd></button>
+          <button data-shortcut="E" hidden>下车 <kbd>E</kbd></button>
+        </nav>
+        <button id="energy">节能 30</button>
       </footer>
     </div>
     <dialog id="paper"></dialog>
