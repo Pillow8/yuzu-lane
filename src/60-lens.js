@@ -62,6 +62,7 @@ function sunlight() {
               ? 0.006
               : 0.012;
 
+  if (fairRide) scene.fog.density *= mix(1, .44, grade(hero.position.y, 3, 20));
   shadowCard.visible = false;
   for (let a of glints) a.material.opacity = glowU.value * 0.86;
   for (let m of lamps) m.color.set(day < 0.65 ? 0xffcd5b : 0xffecb0);
@@ -144,7 +145,8 @@ function updateCurve(x, z, dt) {
     c.x = x;
     c.y = z;
   }
-  curveBlend = clamp(curveBlend + (enabled ? dt : -dt) / .42, 0, 1);
+  const target = enabled ? (fairRide ? 1 - grade(hero.position.y, 3, 20) * .74 : 1) : 0;
+  curveBlend += clamp(target - curveBlend, -dt / .42, dt / .42);
   c.z = separateWorld ? 0 : .004 * curveBlend * curveBlend * (3 - 2 * curveBlend);
 }
 
@@ -261,6 +263,21 @@ function frame(dt = 0) {
       ? 58 + portrait * (room ? 5 : 7)
       : 67 + portrait * (room ? 6 : 9);
   }
+  if (fairRide && !vista && !slice && !lens) {
+    const wheel = fairRide.w === fairWheel;
+    h = hero.position.y + (first ? 1.397 : .97);
+    if (first) {
+      // 眼点固定在座内，镜头转向不改变眼点高度。
+      if (wheel) z -= .32;
+      else a += state.facing + P;
+      b = clamp(camera.tilt, -.47, .69);
+    } else {
+      if (!wheel && !state.comfort) a += state.facing - P / 2;
+      d = wheel ? clamp(camera.zoom * .66, 4.4, 12) : clamp(camera.zoom * .45, 3.5, 4.7);
+      b = clamp(camera.tilt, .1, wheel ? .48 : .36);
+      fov = (state.comfort ? 39 : 46) + portrait * 10;
+    }
+  }
   if (aboard && !vista) {
     x = aboard.x;
     z = aboard.z;
@@ -295,17 +312,20 @@ function frame(dt = 0) {
     b = mix(b, 0.42, 0.35);
     d = max(d, 10.5);
   }
-  const follow = !first && !aboard && !lens && !vista && !slice;
+  const follow = (!first || fairRide) && !aboard && !lens && !vista && !slice;
   const previous = dt > 0 && follow && framing?.mode === mode ? framing : null;
   const limit = { distance: d, tilt: -Infinity };
-  const wallsNear = follow && !room && !state.layer && !state.inPark && !state.inAqua && mode === 0;
+  const wallsNear = follow && !fairRide && !room && !state.layer && !state.inPark && !state.inAqua && mode === 0;
   if (wallsNear) wallLimit(x, z, a, limit);
   if (previous) {
     const rate = state.comfort ? 11 : 16;
     const k = 1 - Math.exp(-dt * rate);
-    x = mix(previous.x, x, k);
-    z = mix(previous.z, z, k);
-    h = mix(previous.h, h, k);
+    // 乘坐时只缓动角度和焦距，座位平移不可滞后，尤其不能让眼点落在舱外。
+    if (!fairRide) {
+      x = mix(previous.x, x, k);
+      z = mix(previous.z, z, k);
+      h = mix(previous.h, h, k);
+    }
     const arc = a - previous.a;
     a = previous.a + atan2(sin(arc), cos(arc)) * k;
     b = mix(previous.b, b, k);
@@ -330,7 +350,7 @@ function frame(dt = 0) {
     const movingFast = state.comfort && !vista && !slice && !lens && (
       ride && abs(pace) > 2.5 ||
       (held.has("ShiftLeft") || held.has("ShiftRight") || joy.run) && (held.size > 0 || joy.active) ||
-      (aboard && onboard)
+      (aboard && onboard) || (fairRide && first)
     );
     const targetOp = movingFast ? "0.34" : "0";
     if (vig.style.opacity !== targetOp) vig.style.opacity = targetOp;
@@ -365,12 +385,12 @@ function frame(dt = 0) {
     x,
     h,
     z,
-    first || state.inRoom || vista || slice || lens || aboard || state.layer
+    first || fairRide || state.inRoom || vista || slice || lens || aboard || state.layer
       ? 0
       : 1,
   );
   seasonU.value = state.season || 0;
-  stream(x, z, h, height, first);
+  stream(x, z, h, height, first || (fairRide && cam.position.z < 108));
   let site = front.get("studio");
   if (!(state.mask & 4)) {
     site.o.visible = false;

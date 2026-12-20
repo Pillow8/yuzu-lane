@@ -9,6 +9,7 @@ infra();
 routes();
 marks4(); evening5();
 flyway();
+initFair();
 const key = "Cozy.World.5",
   held = new Set(),
   pad = $("stage"),
@@ -146,9 +147,9 @@ try {
 const joy = { x: 0, y: 0, run: false, active: false };
 let resetTouch, syncTouch;
 let vehicleCamera = null, rideYaw = 0, framing = null;
-const activeCamera = () => vehicleCamera || state;
+const activeCamera = () => fairRide?.camera || vehicleCamera || state;
 function captureCamera() {
-  if (!state.camLock && !vehicleCamera)
+  if (!state.camLock && !vehicleCamera && !fairRide)
     state[state.inRoom ? "camIndoor" : "camOutdoor"] = cameraFields(state, state);
 }
 function restoreCamera(indoor) {
@@ -175,6 +176,7 @@ function setLens(next) {
   dirty = true;
 }
 function leaveVehicle() {
+  detachFair();
   aboard = vehicleCamera = null;
   onboard = false;
   invalidateCamera();
@@ -211,6 +213,7 @@ function save() {
       key,
       JSON.stringify({
         ...state,
+        ...fairRide?.landing,
         bike: ride ? { x: state.x, z: state.z } : state.bike,
       }),
     );
@@ -235,6 +238,10 @@ function choose(id) {
   streamRig(hero);
 }
 function space() {
+  if (fairRide && !fairAvailable()) {
+    if (slice) leaveFair();
+    else detachFair();
+  }
   layers.forEach(
     (o, i) => (o.visible = !state.inRoom && !state.inPark && !state.inAqua && (slice || state.layer === i)),
   );
@@ -394,6 +401,8 @@ function canBorrow() {
     distance(bikePoint()) < 2.322;
 }
 function options() {
+  const fair = fairOption();
+  if (fair) return [fair];
   if (state.inAqua) {
     if (seat) return [{ k: "E", name: "起身", fn: rise }];
     const spot = (typeof aquaOptions === "function" ? aquaOptions() : [])
@@ -538,7 +547,7 @@ function step(dt) {
     -0.82,
     1.28,
   );
-  if (aboard) return;
+  if (aboard || fairRide) return;
   const run = keyboard ? down("ShiftLeft") || down("ShiftRight") : joy.run;
   const s = dt * (run ? 4.64 : 2.25) / (keyboard ? max(hypot(a, b), 1) : 1);
   if (ride) {
@@ -652,6 +661,7 @@ function step(dt) {
   }
 }
 function world(dt) {
+  tickFair(dt);
   const inWorld = !state.inPark && !state.inAqua;
   if (inWorld) {
     transit(dt);

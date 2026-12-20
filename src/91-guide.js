@@ -184,6 +184,7 @@ const miniLandmarks = [
   ["咖啡", ...(homeCoord("南风咖啡") || [-130, -25]), "#2f7872"],
   ["M1地铁", 26.5, 32, "#913a66"],
   ["白沙渡", 19, 70, "#3a6ea5"],
+  [fairWheel.name, fairWheel.gate.x, fairWheel.gate.z, "#d95c32"],
   ["海底世界", AQUA_X, AQUA_Z - 1, "#1e7fa3"],
   ["垂钓台", PIER_FISH_X, PIER_FISH_Z + 1.5, "#37729c"],
   ["家具行", FURN_SHOP_X, FURN_SHOP_Z, "#b9733a"],
@@ -192,7 +193,7 @@ const miniLandmarks = [
 const miniLandmarksSvg = miniLandmarks
   .map(
     ([label, lx, lz, col]) =>
-      `<g transform="translate(${lx} ${lz})"><circle r="4.6" fill="${col}" stroke="#fff" stroke-width="1.6"/><text class="mm-lm" y="-7.5">${label}</text></g>`,
+      `<g ${label === fairWheel.name ? 'id="miniFair"' : ""} transform="translate(${lx} ${lz})"><circle r="4.6" fill="${col}" stroke="#fff" stroke-width="1.6"/><text class="mm-lm" y="-7.5">${label}</text></g>`,
   )
   .join("");
 const oasisMiniSvg = `
@@ -377,6 +378,14 @@ for (const type of ["pointerdown","pointerup","click"])
 mini.addEventListener("keydown", e => {
   if (e.code === "Space" || e.code === "Enter") e.stopPropagation();
 });
+$("miniFair").onclick = e => {
+  e.stopPropagation();
+  const { name, gate: { x, z } } = fairWheel;
+  panel(name, "白沙滨水游园广场 · 摩天轮与旋转木马", [
+    ["标记方向", () => pin(name, x, z)],
+    ["跟走至附近", () => pin(name, x, z, true)],
+  ]);
+};
 miniOpen.onclick = guide;
 miniToggle.onclick = () => {
   state.miniMap = !state.miniMap;
@@ -568,6 +577,7 @@ function guide() {
       '<button id="openWardrobeNow">👗 打开自由穿搭 / 织云服装工坊</button>' +
       route("🏛 白沙海底世界地面入口", AQUA_X + 2.8, AQUA_Z + 3.2) +
       route("👗 织云穿搭工坊（服装店）", BOUTIQUE_X, BOUTIQUE_Z + 3.8) +
+      route("🎡 柚灯摩天轮 · 白沙滨水游园广场", fairWheel.gate.x, fairWheel.gate.z) +
       route("🎣 白沙亲水垂钓栈桥", PIER_FISH_X, PIER_FISH_Z) +
       route("🏮 放柚子河灯木台", PIER_LANTERN_X, PIER_LANTERN_Z) +
       route("🪑 拾木旧物家具行（16 款家具）", FURN_SHOP_X, FURN_SHOP_Z + 4.6) +
