@@ -1,0 +1,6 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+[[ ! -e checkpoints/$1.tgz ]]
+echo "- $(date) $1 $2" >>PROGRESS.md
+COPYFILE_DISABLE=1 tar czf checkpoints/$1.tgz --exclude='__pycache__' src tools dist data data4 package*.json Start.command *.md

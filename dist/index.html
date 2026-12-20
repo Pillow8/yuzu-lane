@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#214e48" />
+    <title>柚灯里Ⅴ · Yuzu Lane V | 人间烟火</title>
+    <link rel="icon" href="fruit.svg" />
+    <link rel="stylesheet" href="lane.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="柚灯里三维街区"></canvas>
+    <div id="hud">
+      <header>
+        <button id="book" title="街坊手账 J">
+          <img src="fruit.svg" /><span><strong>柚灯里 Ⅴ</strong><small id="who">人间烟火</small></span>
+        </button>
+        <button id="clock" title="光照与时间 T"></button>
+        <div class="gap"></div>
+        <button id="purse" title="手账和居民 J"></button>
+        <button id="menu" title="视角与设置 Esc">
+          <svg viewBox="0 0 26 26"><path d="M3 6h20M3 13h20M3 20h20" /></svg>
+        </button>
+      </header>
+      <div id="toast" hidden></div>
+      <div id="prompt" hidden></div>
+      <footer>
+        <button id="map">⌖　全景 <kbd>M</kbd></button
+        ><span id="keys">WASD 移动 · E 互动 · R 屋里 · B 物品 · J 街坊 · U 研究 · N 地图 · P 拍照</span
+        ><button id="energy">节能 30</button>
+      </footer>
+    </div>
+    <dialog id="paper"></dialog>
+    <div id="splash">
+      <img src="fruit.svg" /><strong>柚灯里 Ⅴ</strong><small id="load">YUZU LANE V　/　人间烟火　·　打开街门</small>
+    </div>
+    <script src="city/atlas.js"></script>
+    <script src="city/day.js"></script><script src="city/route.js"></script><script src="lane.js"></script>
+  </body>
+</html>

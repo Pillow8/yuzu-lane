@@ -1,0 +1,9 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+export RUN="runs/$(date +%Y%m%d-%H%M%S)-$1-$$"
+mkdir "$RUN"
+echo "$RUN"
+shasum -a256 dist/lane.js > "$RUN/build.sha256"
+shift
+exec "$@" > "$RUN/output" 2>&1

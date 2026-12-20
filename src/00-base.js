@@ -1,0 +1,379 @@
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+const $ = (id) => document.getElementById(id),
+  P = Math.PI,
+  TAU = 2 * P,
+  { cos, sin, abs, min, max, hypot, atan2 } = Math,
+  V = T.Vector3;
+const clamp = (x, a, b) => max(a, min(x, b)),
+  mix = (a, b, t) => a + (b - a) * t;
+let seed = 516;
+function rand() {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+const pick = (a) => a[Math.floor(rand() * a.length)],
+  jitter = (n) => (rand() - 0.5) * n * 2;
+const scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(34, 1, 0.06, 1600),
+  r = new T.WebGLRenderer({
+    canvas: $("stage"),
+    antialias: true,
+    alpha: false,
+    powerPreference: "low-power",
+    preserveDrawingBuffer: false,
+  });
+r.shadowMap.enabled = true;
+r.shadowMap.type = T.PCFShadowMap;
+r.shadowMap.autoUpdate = false;
+scene.background = new T.Color(0xb8deda);
+const hemi = new T.HemisphereLight(0xfff7ef, 0xf1bcad, 1.82),
+  sun = new T.DirectionalLight(0xffebc5, 2.1),
+  fill = new T.DirectionalLight(0xc3eaff, 0.48);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.00028;
+sun.shadow.normalBias = 0.025;
+sun.shadow.radius = 3.2;
+Object.assign(sun.shadow.camera, {
+  left: -27,
+  right: 27,
+  top: 27,
+  bottom: -27,
+  near: 0.8,
+  far: 115,
+});
+fill.position.set(-15, 8, -20);
+scene.add(hemi, sun, sun.target, fill);
+const cream = 0xffedc7,
+  milk = 0xfff7df,
+  linen = 0xfad6a0,
+  red = 0xd5573d,
+  rust = 0xa44433,
+  maroon = 0x763f3b,
+  wood = 0xb56c40,
+  oak = 0xd99855,
+  bark = 0x744732,
+  mint = 0x90bf9c,
+  teal = 0x237678,
+  ink = 0x283e4b,
+  sea = 0x528f9b,
+  blue = 0x436284,
+  yolk = 0xffb52a,
+  leaf = 0x648c43,
+  green = 0x297758,
+  rose = 0xf08c7c;
+const color = (c, m = 1) => new T.Color(c).multiplyScalar(m);
+function at(o, x = 0, y = 0, z = 0) {
+  o.position.set(x, y, z);
+  return o;
+}
+function group(p, x, y, z, rot = 0) {
+  let o = new T.Group();
+  p.add(o);
+  o.rotation.y = rot;
+  return at(o, x, y, z);
+}
+const outside = group(scene),
+  inside = group(scene),
+  people = group(outside);
+inside.visible = false;
+const sight = { value: new T.Vector4() },
+  seasonU = { value: 0 };
+const timeU = { value: 0 },
+  glowU = { value: 0 },
+  wetU = { value: 0 };
+const fineBud = new T.SphereGeometry(0.5, 9, 7);
+let portrait = false;
+const geos = new Map(),
+  materials = new Map();
+function memo(k, fn) {
+  if (!geos.has(k)) geos.set(k, fn());
+  return geos.get(k);
+}
+function mat(style = "clay") {
+  if (materials.has(style)) return materials.get(style);
+  let m = new T.MeshLambertMaterial({ color: 0xffffff });
+  const formulas = {
+    clay:"diffuseColor.rgb*=.966+.065*n;",
+    glaze:"diffuseColor.rgb*=.89+.14*n;diffuseColor.rgb+=vec3(.16,.13,.11)*smoothstep(.86,.95,sin(q.x*12.+q.z*9.));",
+    steel:"diffuseColor.rgb*=.89+.11*n+.18*sin(q.y*5.);diffuseColor.rgb+=.044;",
+    road:"vec2 patch5=fract(q.xz*vec2(.22,.29));float a5=noise2(q.xz*.6);diffuseColor.rgb*=.68+.067*n+.21*a5+.06*smoothstep(.003,.018,min(patch5.x,patch5.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.48,.54),wet*smoothstep(.46,.92,a5)*.51);",
+    wood: "float j=sin((q.y*3.+q.z*.6+q.x*.11+n*.19)*35.);diffuseColor.rgb*=.90+.068*j+.105*n+.11*noise2(vec2(q.x*.84+q.z,q.y*9.));",
+    plaster:
+      "diffuseColor.rgb*=.84+.12*n+.105*noise2(q.xy*2.+q.z)+.022*sin(q.y*32.+n)+.07*smoothstep(0.,2.,q.y);",
+    brick:
+      "vec2 b=q.xy+vec2(q.z,0.);b*=vec2(2.35,4.9);b.x+=.5*mod(floor(b.y),2.);float f=min(fract(b.x)*2.,fract(b.y));diffuseColor.rgb=mix(diffuseColor.rgb*(.92+.18*hash(floor(b))+.05*n),vec3(.88,.65,.46),.29*(1.-smoothstep(.03,.115,f)));",
+    felt: "diffuseColor.rgb*=.92+.078*n+.054*sin((q.x+q.z)*27.+sin(q.y*3.));",
+    grass: "float gf=noise2(q.xz*.82);diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.53,.34,.14),smoothstep(.71,.97,gf)*.73);diffuseColor.rgb*=.69+.36*gf+.16*noise2(q.xz*9.);",
+    paving:
+      "diffuseColor.rgb*=.89+.08*n+.13*noise2(q.xz*1.7);vec2 tile=fract(q.xz*vec2(.88,1.4));diffuseColor.rgb*=.92+.08*smoothstep(.005,.035,min(tile.x,tile.y));float puddle=smoothstep(.48,.8,noise2(q.xz*.91));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.52,.58),(.19+.48*puddle)*wet);diffuseColor.rgb+=wet*puddle*.12*smoothstep(.4,.7,noise2(q.xz*vec2(.4,9.)));",
+    glass:
+      "float l=fract(q.y*.31);float g5=noise2(q.xz*.25+vec2(0.,q.y*.25));diffuseColor.rgb*=.49+.67*l+.38*g5;diffuseColor.rgb+=vec3(.075,.129,.159)*smoothstep(.32,.76,l)*(.6+g5);diffuseColor.rgb+=vec3(.115,.138,.14)*smoothstep(.79,.825,fract((q.x+q.z)*.72+q.y*.42));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.45,.68,.19),light5*.4);",
+    canopy:
+      "diffuseColor.rgb*=.49+.069*clamp(q.y,0.,6.)+.1*n+.29*noise2(q.xz*4.);if(season>0. && !(q.x<0.&&q.x> -76.&&q.z< -32.&&q.z> -76.)){float shift=noise2(q.xz*.21);diffuseColor.rgb=mix(diffuseColor.rgb,season<1.5?vec3(.91,.53,.53):season<2.5?vec3(.82,.27,.045):vec3(.33,.43,.39),smoothstep(.32,.81,shift)*.79);}",
+    water:
+      "vec2 u=q.xz*vec2(1.6,4.2);float a=noise2(u+tm*.62);float s=noise2(u*.84-vec2(.8,1.)*tm*.48);diffuseColor.rgb*=.82+.3*a+.22*s;diffuseColor.rgb+=vec3(.37,.45,.34)*smoothstep(1.48,1.73,a+s);",
+  };
+  m.customProgramCacheKey = () => style;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, {
+      sight,
+      season: seasonU, hours5,
+      tm: timeU,
+      glow: glowU,
+      wet: wetU,
+    });
+    s.vertexShader =
+      "uniform float tm; varying vec3 vp;\n" +
+      s.vertexShader.replace(
+        "#include <project_vertex>",
+        `
+ vec4 p0=vec4(transformed,1.);
+ #ifdef USE_INSTANCING
+ p0=instanceMatrix*p0;
+ #endif
+ vp=(modelMatrix*p0).xyz;
+ ${style === "canopy" ? "transformed.x+=.039*sin(tm*1.56+vp.x+vp.y*.527);" : ""}
+ #include <project_vertex>`,
+      );
+    s.fragmentShader =
+      `varying vec3 vp;uniform vec4 sight;uniform float season,hours5;uniform float tm,glow,wet;
+ float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+ float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+ ` +
+      s.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+ vec3 q=vp;
+ if(sight.w>0.0 && q.y>sight.y-.82){
+ vec3 axis=cameraPosition-sight.xyz, delta=q-sight.xyz;
+ float u=dot(delta,axis)/max(.01,dot(axis,axis));
+ if(u>0.0 && u<1.05 && dot(delta,delta)>.99){
+ float r2=dot(delta-u*axis,delta-u*axis);
+ if(r2<.59+.37*u+.057*sin(7.*u)) discard;
+ }}
+ float n=noise2(vec2(q.x+q.z,q.y+q.z)*14.);
+ float key5=hash(floor(vec2((q.x+q.z)*.31,(q.y+.06)*.31)));
+ float shut5=smoothstep(20.5+key5*4.,21.+key5*4.,hours5);
+ float sleep5=hours5<5.8?1.-smoothstep(4.6+key5,5.8+key5,hours5):shut5;
+ float light5=glow*(key5>.83?.92:(1.-sleep5)*smoothstep(.09,.29,key5));
+ 
+ ${formulas[style] || formulas.clay}`,
+      );
+    if (style === "paving" || style === "plaster" || style === "brick")
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        `float pool=0.;
+ vec2 l=vec2(min(abs(q.x+16.77),abs(q.x+5.78)),q.z+2.34);
+ vec2 m=vec2(min(abs(q.x-16.69),abs(q.x-5.76)),q.z-2.36);
+ pool=max(0.,1.-min(length(l),length(m))*.4);if(abs(q.x)>20.&&abs(q.x)<45.)pool+=.48*max(0.,1.-abs(q.z)*.29);
+ if(q.x>92.&&q.x<187.)pool+=.81*max(0.,1.-abs(q.z+33.)*.22);if(q.x< -89.)pool+=.67*max(0.,1.-abs(q.z+21.)*.41);totalEmissiveRadiance+=vec3(.66,.31,.065)*pool*pool*glow;`,
+      );
+    if (style === "glass")
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        "totalEmissiveRadiance+=light5*(.34+.58*key5)*mix(vec3(1.,.37,.057),vec3(.59,.65,.71),step(.77,key5));",
+      );
+  };
+  materials.set(style, m);
+  return m;
+}
+const unique = new Map();
+function mesh(p, geo, c, x, y, z, w, h, d, style = "clay") {
+  let raw = c?.isMaterial,
+    key = raw ? "" : style + ":" + color(c).getHexString();
+  if (!raw && !unique.has(key)) {
+    let m = mat(style).clone();
+    m.customProgramCacheKey = mat(style).customProgramCacheKey;
+    m.onBeforeCompile = mat(style).onBeforeCompile;
+    m.color.copy(color(c));
+    m.userData.style = style;
+    unique.set(key, m);
+  }
+  const o = new T.Mesh(geo, raw ? c : unique.get(key));
+  p.add(o);
+  o.scale.set(w, h, d);
+  o.castShadow = !raw && style !== "water";
+  o.receiveShadow = !raw;
+  return at(o, x, y, z);
+}
+const cube = new T.BoxGeometry(),
+  oval = new T.SphereGeometry(0.5, 14, 10),
+  seedGeo = new T.SphereGeometry(0.5, 7, 4),
+  fleck = new T.IcosahedronGeometry(0.5, 0);
+function box(p, c, x, y, z, w, h, d, b = 0.05, style = "clay") {
+  let geo = cube;
+  if (
+    b > 0 &&
+    (portrait || b >= 0.04 || style === "felt" || style === "paving")
+  ) {
+    let l = min(w, h, d),
+      a = min(b, l * 0.49);
+    let k = [w, h, d, a].map((x) => x.toFixed(3)).join("/");
+    geo = memo(k, () =>
+      new RoundedBoxGeometry(w, h, d, 1, a).scale(1 / w, 1 / h, 1 / d),
+    );
+  }
+  return mesh(p, geo, c, x, y, z, w, h, d, style);
+}
+function ball(p, c, x, y, z, w, h = w, d = w, s = "clay") {
+  return mesh(
+    p,
+    portrait
+      ? w > 0.27
+        ? oval
+        : fineBud
+      : w > 0.48
+        ? oval
+        : w > 0.21
+          ? seedGeo
+          : fleck,
+    c,
+    x,
+    y,
+    z,
+    w,
+    h,
+    d,
+    s,
+  );
+}
+function cyl(p, c, x, y, z, w, h, top = 1, s = "clay", n = 16) {
+  let geo = memo(
+    "cy" + top + "/" + n,
+    () => new T.CylinderGeometry(0.5 * top, 0.5, 1, n),
+  );
+  return mesh(p, geo, c, x, y, z, w, h, w, s);
+}
+function ring(p, c, x, y, z, rad, t, plane = false) {
+  let geo = memo(
+    "ring" + rad + "/" + t,
+    () => new T.TorusGeometry(rad, t, 7, 28),
+  );
+  let o = mesh(p, geo, c, x, y, z, 1, 1, 1);
+  if (plane) o.rotation.x = P / 2;
+  return o;
+}
+function rod(p, c, a, b, d, top = 1, s = "clay") {
+  let u = new V(...a),
+    v = new V(...b),
+    o = cyl(p, c, 0, 0, 0, d, u.distanceTo(v), top, s, 10);
+  o.position.lerpVectors(u, v, 0.5);
+  o.quaternion.setFromUnitVectors(new V(0, 1, 0), v.sub(u).normalize());
+  return o;
+}
+function brush(w, h, paint) {
+  let c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  paint(c.getContext("2d"), w, h);
+  let t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const shadow = new T.MeshBasicMaterial({
+  transparent: true,
+  depthWrite: false,
+  map: brush(64, 64, (b) => {
+    let f = b.createRadialGradient(32, 32, 0, 32, 32, 32);
+    f.addColorStop(0, "#45232b88");
+    f.addColorStop(0.47, "#56294042");
+    f.addColorStop(1, "#5b372000");
+    b.fillStyle = f;
+    b.fillRect(0, 0, 64, 64);
+  }),
+});
+const plane = new T.PlaneGeometry();
+function shade(p, x, z, w, d, y = 0.052) {
+  let o = mesh(p, plane, shadow, x, y, z, w, d, 1);
+  o.rotation.x = -P / 2;
+  return o;
+}
+function sign(p, t, x, y, z, w, h, bg = "#276665", fg = "#fff6d4") {
+  box(p, bark, x, y, z, w + 0.1, h + 0.1, 0.108, 0.05, "wood");
+  let tex = brush(384, Math.round((384 * h) / w), (b, a, k) => {
+    b.fillStyle = bg;
+    b.fillRect(0, 0, a, k);
+    let tone=b.createLinearGradient(0,0,0,k);tone.addColorStop(0,"#fff1bc30");tone.addColorStop(1,"#231e251c");b.fillStyle=tone;b.fillRect(0,0,a,k)
+    b.lineWidth=3;
+    b.strokeStyle = fg;
+    b.beginPath();
+    b.roundRect(9, 9, a - 18, k - 18, 16);
+    b.stroke();
+    b.fillStyle = fg;
+    b.textAlign = "center";
+    b.textBaseline = "middle";
+    b.font =
+      "800 " + min(k * 0.66, 326 / t.length) + 'px "PingFang SC",system-ui';
+    b.fillText(t, a / 2, k * 0.507, 303);
+    for(let x of [24,360]){b.fillStyle="#ffcb65";b.beginPath();b.arc(x,k*.51,6,0,TAU);b.fill()}
+  });
+  return mesh(
+    p,
+    plane,
+    new T.MeshBasicMaterial({ map: tex }),
+    x,
+    y,
+    z + 0.06,
+    w,
+    h,
+    1,
+  );
+}
+// Bake transforms and consolidate repeated parts per independent moving or cutaway set.
+function batch(p) {
+  p.updateWorldMatrix(true, true);
+  let inv = p.matrixWorld.clone().invert(),
+    bins = new Map();
+  p.traverse((o) => {
+    if (!o.isMesh || !o.material.userData.style || o.isInstancedMesh) return;
+    let k = o.geometry.uuid + o.material.userData.style;
+    if (!bins.has(k)) bins.set(k, []);
+    bins.get(k).push(o);
+  });
+  for (let list of bins.values()) {
+    if (list.length < 5) continue;
+    let a = list[0],
+      o = new T.InstancedMesh(
+        a.geometry,
+        mat(a.material.userData.style),
+        list.length,
+      );
+    o.castShadow = a.castShadow;
+    o.receiveShadow = true;
+    list.forEach((b, i) => {
+      o.setMatrixAt(i, new T.Matrix4().multiplyMatrices(inv, b.matrixWorld));
+      o.setColorAt(i, b.material.color);
+      b.removeFromParent();
+    });
+    p.add(o);
+  }
+  combineStatic(p);
+}
+const walls = [],
+  interiorWalls = [],
+  places = [],
+  lamps = [],
+  facades = [],
+  critters = [],
+  steams = [],
+  petals = [];
+function block(x, z, w, d, inside = false) {
+  (inside ? interiorWalls : walls).push([
+    x - w / 2,
+    z - d / 2,
+    x + w / 2,
+    z + d / 2,
+  ]);
+}
+function action(x, z, name, fn, reach = 2.05, room = false) {
+  places.push({ x, z, name, fn, reach, room });
+}
+function lamp(p, x, y, z, w = 0.35) {
+  const m = new T.MeshBasicMaterial({ color: 0xffda83 });
+  lamps.push(m);
+  ball(p, m, x, y, z, w, w * 1.18, w);
+  cyl(p, ink, x, y + w * 0.66, z, w * 1.38, w * 0.52, 0.36);
+}

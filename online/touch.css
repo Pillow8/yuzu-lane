@@ -1,0 +1,33 @@
+.touchLane{overscroll-behavior:none;user-select:none;-webkit-user-select:none;--left:max(13px,env(safe-area-inset-left));--right:max(13px,env(safe-area-inset-right));--bottom:max(14px,env(safe-area-inset-bottom));--size:clamp(94px,25vmin,126px)}
+.touchLane button{touch-action:manipulation;min-height:40px;font-size:14px;padding:8px 12px;line-height:1.3}
+.touchLane button:hover{transform:none}
+.touchLane button:active{transform:scale(.96)}
+.touchLane footer,.touchLane #prompt.replaced{display:none}
+.touchLane header{gap:6px;padding:0;position:absolute;top:max(10px,env(safe-area-inset-top));left:var(--left);right:var(--right)}
+.touchLane #book{min-width:0;padding:5px 10px;gap:6px}
+.touchLane #book img{width:30px}
+.touchLane #book strong,.touchLane .gap{display:none}
+.touchLane #book span{overflow:hidden}
+.touchLane #who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.touchLane #clock{white-space:nowrap;margin-left:auto;font-size:12px;padding:6px 8px}
+.touchLane #purse{gap:4px}
+.touchLane #menu{padding:9px}
+.touchLane #toast,.touchLane #prompt{font-size:13px;line-height:1.35;width:max-content;max-width:min(78vw,510px);padding:8px 15px}
+.touchLane #toast{top:calc(max(10px,env(safe-area-inset-top)) + 47px)}
+.touchLane #prompt{bottom:calc(var(--bottom) + 9px);max-width:50vw}
+.touchLane dialog{box-sizing:border-box;max-height:85dvh;padding:20px;overflow:auto;overscroll-behavior:contain}
+.touchLane dialog h2{font-size:20px}
+.touchLane dialog p,.touchLane .prose{font-size:14px;line-height:1.6}
+.touchLane dialog .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+#stick,#thumb,#actions{position:absolute;bottom:var(--bottom);pointer-events:auto}
+#stick{left:var(--left);width:var(--size);height:var(--size);display:grid;place-items:center;border-radius:50%;background:#153f3e65;border:2px solid #fff8dc99;touch-action:none}
+#stick i{width:40%;height:40%;background:#fff4ceea;box-shadow:0 2px 8px #3822114d;border-radius:50%;border:4px solid #e4a652}
+#thumb{right:var(--right);display:grid;grid-template-columns:repeat(2,54px);gap:7px}
+#thumb button{background:#173f3dea;color:#fff4d9;padding:8px 4px}
+#actions{left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 292px)}
+#actions button{background:#fff2cd;color:#1d423a;border:2px solid #e1ae64;min-width:72px}
+@media(max-width:610px){
+#actions,.touchLane #prompt{bottom:calc(var(--bottom) + 138px);max-width:91vw}
+.touchLane #purse{display:none}
+.touchLane dialog{padding:16px}
+}

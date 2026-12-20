@@ -1,0 +1,7 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+./tools/run record node tools/record.cjs
+refs=(runs/*-record-*(/om))
+./tools/run media python3 tools/media-check.py $refs[1]
+if [[ ! -e media/Yuzu-V.webm ]];then ln "$refs[1]/Yuzu-V.webm" media/Yuzu-V.webm || cp -n "$refs[1]/Yuzu-V.webm" media/Yuzu-V.webm;fi

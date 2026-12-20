@@ -1,0 +1,4 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+./tools/run final env W=1440 ROOMS=31 SET='^(works|lane|mill|court|commons|heights|bazaar|bank|west|villa|east|yards|strand|clinic|(CN|US|JP|FR|UK|NL|SG|ES|DE)2?|city|plan|skywalk|book|station|day|door|cobble|market|hub|maple|orchard|time[0-8]|sky[0-4]|room[0-9]+|at[0-9]+|walktop|corner|hall|tram|bus|boat|water|garage|tide|sunrise)$' node tools/photos.cjs

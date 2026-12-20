@@ -1,0 +1,4 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+./tools/run detail env W=1440 STOOP=1 SET='^(stoop[0-4]|sun[0-4]|stop[0-4]|time[0-8]|sky[0-4]|cross|lamp|row)$' node tools/photos.cjs

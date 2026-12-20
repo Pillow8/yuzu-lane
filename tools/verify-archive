@@ -1,0 +1,19 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unzip -q Yuzu-V-Project.zip -d "$tmp"
+root="$tmp/Cozy-V"
+test -x "$root/Start.command"
+cmp dist/lane.js "$root/dist/lane.js"
+cmp media/Yuzu-V.webm "$root/media/Yuzu-V.webm"
+./tools/run portable node tools/inspect.cjs "$root"
+(
+ cd "$root"
+ PORT=18205 NO_BROWSER=1 ./Start.command &
+ pid=$!
+ trap 'kill $pid 2>/dev/null || true' EXIT
+ sleep 1
+ curl -fsS http://127.0.0.1:18205/lane.js | cmp - dist/lane.js
+)

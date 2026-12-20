@@ -1,0 +1,44 @@
+# System & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Secrets & environment
+.env
+.env.*
+*.pem
+*.key
+
+# Dependencies
+node_modules/
+
+# Build, test, recording & archive artifacts
+logs/
+runs/
+media/
+checkpoints/
+proof/
+*.zip
+*.tgz
+*.webm
+*.mp4
+Play.html
+Gallery.html
+Gallery-Self.html
+Yuzu-Lane-V/
+SHA256SUMS.txt
+
+# Local deployment notes & private server config
+online/README.md
+online/qr.swift
+online/index.html
+Yuzu-Lane-V-QR.png
+
+# Legacy local reference & internal QA logs
+data4/
+QA.md
+PERFORMANCE.md
+PROGRESS.md

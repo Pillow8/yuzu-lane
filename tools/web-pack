@@ -1,0 +1,8 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/web.zip"; rmdir "$tmp"' EXIT
+(cd dist && COPYFILE_DISABLE=1 zip -q "$tmp/web.zip" index.html lane.js lane.css fruit.svg THREE-LICENSE.txt city/*.js)
+mv "$tmp/web.zip" Yuzu-V-Web.zip
+./tools/run deploy node tools/package.cjs

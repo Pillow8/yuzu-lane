@@ -1,0 +1,399 @@
+const cameras = ["斜俯跟随", "远焦俯视", "近身跟随", "第一人称"];
+function clock() {
+  let a = Math.floor(state.time * 60);
+  return (
+    "第" +
+    state.day +
+    "天  " +
+    [Math.floor(a / 60), a % 60]
+      .map((i) => String(i).padStart(2, "0"))
+      .join(":")
+  );
+}
+function redraw() {
+  $("who").textContent =
+    (state.inRoom
+      ? homes[state.roomId][0]
+      : slice
+        ? "联合剖面"
+        : state.layer
+          ? floorNames[state.layer]
+          : vista
+            ? "全城总览"
+            : zones[zone()]) +
+    " · " +
+    residents[state.id].name;
+  $("clock").textContent =
+    (state.weather === 1
+      ? "☂"
+      : state.time < 6 || state.time > 18
+        ? "☾"
+        : "☀") +
+    "　" +
+    clock();
+  $("purse").innerHTML = "<i>C</i> " + state.wallet[state.id];
+  $("energy").textContent = state.eco ? "节能 30" : "流畅 60";
+  $("keys").style.opacity = aboard || elapsed < 18 ? 1 : 0;
+  $("keys").textContent = aboard
+    ? "V 车厢 / 跟车 · E 到站下车"
+    : "WASD 移动 · E 互动 · N 地图 · Y 议事 · I 居家 · Esc 帮助 · H 净屏";
+  $("toast").hidden = elapsed > notice;
+  let a = $("prompt");
+  a.innerHTML = vista
+    ? "<kbd>M</kbd>回到街上　·　拖动绕行"
+    : options()
+        .map((t) => "<kbd>" + t.k + "</kbd>" + t.name)
+        .join("　");
+  if (slice)
+    a.innerHTML = "X  回到街道 · 路面 / 管线 / 站厅 −5.6 m / 站台 −11.15 m";
+  if (!a.innerHTML && state.layer === 1)
+    a.innerHTML = "M1 · 站厅中部下站台　两端北侧回地面";
+  if (!a.innerHTML && state.layer === 2)
+    a.innerHTML =
+      state.x > 190
+        ? "东郊折返站 · 中央黄线候车"
+        : "中央黄线乘车 · 东侧电梯回站厅";
+  if (state.layer === 0 && !a.innerHTML && state.goal && !state.inRoom) {
+    let g = state.goal,
+      ang = atan2(g.x - state.x, state.z - g.z) + state.yaw;
+    a.innerHTML =
+      '<span style="display:inline-block;transform:rotate(' +
+      ang +
+      'rad)">↑</span>　' +
+      g.name +
+      " · " +
+      Math.round(distance(g)) +
+      " m";
+  }
+  a.hidden = !a.innerHTML;
+}
+function reset() {
+  aboard = null;
+  seat = ride = false;
+  until = 0;
+  state.bike = null;
+  state.roomId = 0;
+  state.inRoom = false;
+  state.mode = 0;
+  state.yaw = -0.32;
+  state.tilt = 0.55;
+  state.zoom = 14;
+  state.facing = 2.66;
+  slice = vista = auto = false;
+  state.goal = null;
+  state.upper = false;
+  state.layer = 0;
+  locate(-145, -20.99);
+  space();
+  save();
+  tell("回到 16 号门前");
+}
+function exit() {
+  paper.close();
+  held.clear();
+  save();
+  redraw();
+}
+function sheet(t, html) {
+  held.clear();
+  save();
+  paper.innerHTML =
+    '<button id="done">回去　×</button><small>人间烟火　/　YUZU LANE V</small><h2>' +
+    t +
+    "</h2>" +
+    html;
+  if (!paper.open) paper.showModal();
+  $("done").onclick = exit;
+}
+function row(labels, key, fn, i = -1) {
+  return (
+    '<div class="row">' +
+    labels
+      .map(
+        (a, j) =>
+          '<button class="' +
+          (i === j ? "on" : "") +
+          '" data-set="' +
+          key +
+          '" data-id="' +
+          j +
+          '">' +
+          a +
+          "</button>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function buttons(key, fn) {
+  paper
+    .querySelectorAll('[data-set="' + key + '"]')
+    .forEach((a) => (a.onclick = () => fn(Number(a.dataset.id))));
+}
+function clockMenu() {
+  sheet(
+    "这一刻的光",
+    "<p>街上的钟现在是 " +
+      clock() +
+      "。选取时刻会留在原地，商店跟随营业时间。</p>" +
+      row(
+        ["清晨 06:30", "上午 09:20", "日间 14:00", "黄昏 17:55", "蓝夜 20:15"],
+        "hr",
+      ) +
+      "<h3>季节 · 默认每七天换季</h3>" +
+      row(["盛夏", "春花", "秋色", "冬青","随日历"], "season", null, state.holdSeason?state.season:4) +
+      "<h3>天气和时间</h3>" +
+      row(["晴朗", "小雨", "雨后", "多云","薄雾"], "rain", null, state.weather) +
+      "<br>" +
+      row(
+        ["暂停时间", "常速", "十倍速", "六十倍速"],
+        "rate",
+        null,
+        [0, 1, 10, 60].indexOf(paused ? 0 : speed),
+      ),
+  );
+  buttons("hr", (i) => {
+    state.time = [6.5, 9.3334, 14, 17.917, 20.25][i];
+    dirty = true;
+    exit();
+  });
+  buttons("season", (i) => {
+    state.holdSeason=i!==4;state.season=state.holdSeason?i:[0,2,3,1][Math.floor((state.day-1)/7)%4];
+    dirty = true;
+    exit();
+  });
+  buttons("rain", (i) => {
+    state.weather = i;
+    state.rain = i===1||i===2;
+    exit();
+  });
+  buttons("rate", (i) => {
+    paused = i === 0;
+    speed = [1, 1, 10, 60][i];
+    exit();
+  });
+}
+function view(i) {
+  state.mode = i;
+  state.tilt = [0.55, 0.686, 0.39, 0.075][i];
+  vista = false;
+  tell(cameras[i]);
+  exit();
+}
+function menu() {
+  sheet(
+    "歇一会儿",
+    "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
+      row(cameras, "view", null, state.mode) +
+      "<h3>画质</h3>" +
+      row(["低", "中", "高"], "q", null, state.quality) +
+      "<br>" +
+      row(["节能 30 FPS", "流畅 60 FPS"], "fps", null, state.eco ? 0 : 1) +
+      '<h3>从哪儿开始</h3><p>从床边走到印刷桌，印好卡片后投进门东的红邮筒。J 街坊，B 随身袋，R 看看屋里，T 天气，G 挥手或车铃，H 净屏，P 下载照片。</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
+  );
+  $("slots5").onclick = slots5;
+  $("nav").onclick = guide;
+  $("research").onclick = () => survey(zone());
+  $("audio").onclick = audioMenu;
+  $("return").onclick = () => {
+    exit();
+    reset();
+    enter(true);
+  };
+  buttons("view", view);
+  buttons("q", (i) => {
+    state.quality = i;
+    resize();
+    menu();
+  });
+  buttons("fps", (i) => {
+    state.eco = !i;
+    menu();
+  });
+  $("again").onclick = () => {
+    vista = false;
+    reset();
+    exit();
+  };
+}
+function journal() {
+  diary();
+}
+function overview() {
+  if (slice || state.layer) return tell("先回到地面");
+  if (aboard) return tell("先下车再看地图");
+  if (state.inRoom) return tell("先走出室内，再看全景");
+  vista = !vista;
+  held.clear();
+  dirty = true;
+  redraw();
+}
+$("menu").onclick = menu;
+$("book").onclick = () => journal();
+$("purse").onclick = () => bag();
+$("clock").onclick = clockMenu;
+$("map").onclick = overview;
+$("energy").onclick = () => {
+  state.eco = !state.eco;
+  save();
+  redraw();
+};
+paper.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  exit();
+});
+addEventListener("keydown", (e) => {
+  if (paper.open) {
+    if (
+      ["KeyY","KeyI","KeyU", "KeyJ", "KeyT", "KeyB", "KeyL", "KeyN", "KeyR"].includes(e.code)
+    )
+      exit();
+    return;
+  }
+  if(e.repeat)return; if(e.code==="KeyI")return loft5(); if(e.code==="KeyY")return local5();
+  if (e.code === "Escape") {
+    e.preventDefault();
+    if (slice) {
+      slice = false;
+      space();
+    } else if (vista) overview();
+    else menu();
+    return;
+  }
+  if (e.code === "KeyU")
+    return survey(
+      state.inRoom
+        ? zone(homes[state.roomId][1], homes[state.roomId][2])
+        : zone((aboard || state).x, (aboard || state).z),
+    );
+  if (e.code === "KeyX" && !state.inRoom && !aboard && !vista) {
+    slice = !slice;
+    held.clear();
+    space();
+    return;
+  }
+  if (slice) {
+    if (e.code === "KeyP") photoQueued = true;
+    if (e.code === "KeyH") hud.hidden = !hud.hidden;
+    return;
+  }
+  if (e.code === "KeyH") hud.hidden = !hud.hidden;
+  if (e.code === "KeyM") overview();
+  if (e.code === "KeyT") clockMenu();
+  if (e.code === "KeyJ") journal();
+  if (aboard && e.code === "KeyV") {
+    onboard = !onboard;
+    state.yaw = 2.03;
+    state.tilt = 0.28;
+  }
+  if (!aboard && e.code === "KeyV") view((state.mode + 1) % 4);
+  if (e.code === "KeyP" && vista) photoQueued = true;
+  if (vista || paper.open) return;
+  if (e.code === "KeyR" && state.inRoom) {
+    if (seat) rise();
+    houseMenu();
+  }
+  if (e.code === "KeyB") bag();
+  if (e.code === "KeyG") {
+    if (ride) fx("bell");
+    else pose("wave", 2.35);
+  }
+  if (e.code === "KeyP") {
+    photoQueued = true;
+  }
+  if (e.code === "KeyN") guide();
+  if (e.code === "KeyL") audioMenu();
+  if (!seat && !ride && e.code === "Space" && !jump) {
+    vY = 3.84;
+    e.preventDefault();
+  }
+  if (["KeyE", "KeyF", "KeyQ"].includes(e.code))
+    options()
+      .find((t) => t.k === e.code.slice(3))
+      ?.fn();
+  held.add(e.code);
+});
+addEventListener("keyup", (e) => held.delete(e.code));
+addEventListener("blur", () => {
+  held.clear();
+  save();
+});
+addEventListener("pagehide", save);
+pad.onpointerdown = (e) => {
+  pad.setPointerCapture(e.pointerId);
+  document.activeElement?.blur();
+};
+pad.onpointermove = (e) => {
+  if (!pad.hasPointerCapture(e.pointerId) || !e.buttons) return;
+  if (vista) {
+    state.orbit = (state.orbit ?? 0.434) - e.movementX * 0.007;
+    return;
+  }
+  state.yaw -= e.movementX * 0.006;
+  state.tilt = clamp(
+    state.tilt + e.movementY * (state.mode === 3 ? 0.004 : -0.004),
+    state.mode === 3 ? -0.82 : 0.2,
+    1.235,
+  );
+};
+pad.onwheel = (e) => {
+  state.zoom = clamp(state.zoom + e.deltaY * 0.015, 7.4, 23.8);
+  e.preventDefault();
+};
+window.lane = {
+  get state() {
+    return {
+      ...structuredClone(state),
+      onboard,
+      altitude: hero.position.y,
+      audio: ac?.state,
+      aboard: aboard?.code || false,
+      loads,
+      dropsLOD,
+      near: stock.filter((b) => b.trim).length,
+      stops: ways.map((l) => [l.code, l.index, l.wait, l.x, l.z]),
+      auto,
+      halt,
+      trainX: tram.position.x,
+      people: npc.map((n) => [n.id, n.o.position.x, n.o.position.z, n.mode]),
+      actors5:Number(hero.visible)+(state.inRoom?Number(!!guest5?.visible)+socialProps.filter(a=>a.k===state.roomId).reduce((n,a)=>n+Number(a.host.visible)+Number(a.client.visible),0):walkers.filter(q=>q.visible).length+npc.filter(n=>n.o.visible).length),pass5,tiles5:[...tiles.values()].filter(a=>a.p.visible).length,steps: countFrames,
+      ride,
+      seat,
+      vista,
+      elapsed,
+      tri: r.info.render.triangles,
+      calls: r.info.render.calls,
+      geometry: r.info.memory.geometries,
+      textures: r.info.memory.textures,
+      draw: [pad.width, pad.height],
+      eye: cam.position.toArray(),
+      look: look.toArray(),
+      fov: cam.fov,
+    };
+  },
+};
+warmDoor();
+requestAnimationFrame(play);
+let photoQueued = false;
+function savePhoto() {
+  photoQueued = false;
+  let name =
+    (state.inRoom
+      ? homes[state.roomId][0]
+      : zones[zone((aboard || state).x, (aboard || state).z)]) +
+    "-" +
+    state.day +
+    "-" +
+    Date.now();
+  pad.toBlob((b) => {
+    if (!b) return tell("暂未能保存");
+    let a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    a.download = "柚灯里-" + name + ".png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    state.photos.push(name);
+    save();
+    tell("照片已交给浏览器保存");
+  });
+}
