@@ -995,7 +995,7 @@ function buildOasisShuttle(parent, x, z, rot = 0) {
 function animalPark() {
   // ---------------- A. 市中心中央街心公园 + 4 座城郊绿洲观光接驳站（告别“任意门”与静态假象！） ----------------
   // 1. 中央街心公园（真实定位：42×27.6m 精致街心花园 + 2.2m 观星台 + 花坛喷泉 + 城郊绿洲观光巴士总站）
-  const ps = cell(PARK_X, PARK_Z);
+  const ps = group(cell(PARK_X, PARK_Z));
   grass(PARK_X, PARK_Z, 42, 27.6, 0);
   flat(ps, 0xe8d5b3, 52, 0.082, 22.5, 6.4, 0.03, 24.0, "paving");
   // 中央花坛与叠水小喷泉（替代原来的假小象，让街心公园清新治愈）
@@ -1005,9 +1005,11 @@ function animalPark() {
   cyl(ps, cream, 52, 1.38, 21.5, 1.6, 0.16);
   ball(ps, 0xa8e8f0, 52, 1.66, 21.5, 0.52, 0.56, 0.52);
   block(52, 21.5, 5.0, 5.0);
-  // 街心花园桂花树、长椅与路灯
-  for (const [bx, bz] of [[43.5, 17.5], [60.5, 17.5], [60.5, 27.2]]) bench(ps, bx, bz);
+  // 街心花园桂花树、环喷泉对称休憩长椅与暖色花簇
+  for (const [bx, bz] of [[44.2, 21.5], [59.8, 21.5], [52.0, 14.2]]) bench(ps, bx, bz);
   for (const [tx, tz] of [[36.5, 13.5], [66.5, 13.5], [66.5, 29.0]]) grove(tx, tz, 4.8);
+  garden(ps, 46.2, 14.8, 4.8, 3.2, 16);
+  garden(ps, 58.2, 14.8, 4.8, 3.2, 16);
   // 2.2m 观星望远高台（x∈[32.6, 38.6], z∈[24.0, 29.6] + 东侧缓坡木梯，兼容 v1.4.0 晴夜许愿）
   flat(ps, 0xc99660, 35.6, 2.15, 26.8, 6.0, 0.18, 5.6, "wood");
   for (const [px, pz] of [[32.9, 24.3], [38.3, 24.3], [32.9, 29.3], [38.3, 29.3]])
@@ -1017,18 +1019,21 @@ function animalPark() {
     flat(ps, 0xc79563, rx, ry + 0.08, 27.0, 0.56, 0.14, 3.0, "wood");
   }
   sign(ps, "街心观星与望远高台", 35.6, 3.05, 24.0, 3.2, 0.48);
-  // 总站停靠的复古绿洲观光接驳巴士（候车亭已自带清晰线路牌，此处保持公园中轴视野通透直望喷泉）
-  buildOasisShuttle(ps, 45.2, 31.8, 0.08);
-  block(45.2, 31.8, 5.6, 2.4);
+  // 总站停靠的复古绿洲观光接驳巴士（停在东侧宽敞车位，彻底让开西侧「雨水观察廊」视线！）
+  buildOasisShuttle(ps, 61.2, 30.8, -0.06);
+  block(61.2, 30.8, 5.6, 2.4);
   action(52, 29.2, "乘观光巴士前往城郊 5.7 万㎡ 湿地绿洲半岛", () => enterOasis("south"), 3.6);
-  action(57.6, 32.8, "查看柚灯生物手账", faunaBook, 2.5);
+  action(47.2, 34.0, "查看柚灯生物手账", faunaBook, 2.5);
+  kiln(ps);
   // 北苑街心绿地（真实定位：42×19m 社区小绿地 + 北环接驳站）
   grass(NORTH_PARK_X, NORTH_PARK_Z, 42, 19.0, 0);
-  const np = cell(NORTH_PARK_X, NORTH_PARK_Z);
+  const np = group(cell(NORTH_PARK_X, NORTH_PARK_Z));
   flat(np, 0xe6d5b8, 52, 0.082, -16.5, 5.6, 0.03, 14.0, "paving");
   for (const [bx, bz] of [[44.5, -18.5], [59.5, -18.5]]) bench(np, bx, bz);
   for (const [tx, tz] of [[37.5, -24.5], [66.5, -24.5]]) grove(tx, tz, 4.6);
-  // 4 座城内「绿洲生态接驳候车亭」（合乎现实交通逻辑，彻底取代突兀的木闸门！）
+  garden(np, 52, -23.5, 8.5, 3.2, 20);
+  kiln(np);
+  // 4 座城内「绿洲生态接驳候车亭」（合乎现实交通逻辑，且全部静态合批降低 DrawCall！）
   for (const g of OASIS_GATES) {
     const cp = cell(g.cx, g.cz);
     const stopGroup = group(cp, g.cx, 0.06, g.cz, 0);
@@ -1050,6 +1055,7 @@ function animalPark() {
     box(stopGroup, oak, 0, 0.52, -0.45, 3.2, 0.12, 0.48, 0.03, "wood");
     lamp(stopGroup, -2.0, 2.85, 0.55, 0.22);
     lamp(stopGroup, 2.0, 2.85, 0.55, 0.22);
+    kiln(stopGroup);
     action(g.cx, g.cz, `乘${g.line} · 前往城郊 5.7 万㎡ 湿地绿洲`, () => enterOasis(g.id), 3.6);
   }
 
@@ -1081,14 +1087,36 @@ function animalPark() {
   }
   terrGeo.setAttribute("color", new T.BufferAttribute(colArr, 3));
   terrGeo.computeVertexNormals();
-  const terrMesh = new T.Mesh(terrGeo, new T.MeshLambertMaterial({ vertexColors: true }));
+  const terrMat = new T.MeshLambertMaterial({ vertexColors: true });
+  terrMat.customProgramCacheKey = () => "oasisTerr";
+  terrMat.onBeforeCompile = (s) => {
+    s.uniforms.worldCurve = worldCurve;
+    s.vertexShader = `uniform vec3 worldCurve; varying vec3 vOtPos;
+      ` + s.vertexShader.replace("#include <project_vertex>", `
+      vec4 p0 = modelMatrix * vec4(transformed, 1.);
+      vOtPos = p0.xyz;
+      ${T.ShaderChunk.project_vertex.replace("gl_Position =", `
+        float run = max(length(p0.xz - worldCurve.xy) - 9., 0.);
+        float arc = min(run, 60.);
+        mvPosition.xyz -= viewMatrix[1].xyz * (worldCurve.z * arc * (2. * run - arc));
+        gl_Position =`)}`);
+    s.fragmentShader = `varying vec3 vOtPos;
+      float otHash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+      float otNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(otHash(i),otHash(i+vec2(1.,0.)),f.x),mix(otHash(i+vec2(0.,1.)),otHash(i+1.),f.x),f.y);}
+      ` + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+      float gLo = otNoise(vOtPos.xz * 0.28);
+      float gHi = otNoise(vOtPos.xz * 2.4);
+      diffuseColor.rgb *= 0.84 + 0.22 * gLo + 0.12 * gHi;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.56, 0.34), smoothstep(0.76, 0.96, gLo) * 0.26);`);
+  };
+  const terrMesh = new T.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
   oasisRoot.add(terrMesh);
 
-  // 2. 中央 60m × 48m「白鹭湿地大湖」水面 + 湖心观鸟小岛 + 十字亲水木栈桥
+  // 2. 中央 60m × 48m「白鹭湿地大湖」流动焦散水面 + 湖心观鸟小岛 + 十字亲水木栈桥
   const lakeWater = new T.Mesh(
     new T.CircleGeometry(37, 48).rotateX(-P / 2),
-    new T.MeshLambertMaterial({ color: 0x4db5bd, transparent: true, opacity: 0.86 }),
+    causticWaterMat(0x36b5c2, 0.86),
   );
   lakeWater.scale.set(1.0, 1, 0.78);
   lakeWater.position.set(0, -0.26, 0);
@@ -1167,6 +1195,31 @@ function animalPark() {
   flat(paths, 0xb88654, 16, -0.14, 17, 4.2, 0.18, 2.8, "wood");
   cyl(paths, bark, 14.3, 0.15, 16.0, 0.18, 0.9);
   cyl(paths, bark, 17.7, 0.15, 18.0, 0.18, 0.9);
+  // 沿主石径与白鹭大湖岸线补齐湿地灌木、花丛、芦苇与临湖木凳（让绿洲一步一景，告别空草坪感！）
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * TAU + 0.15;
+    const bx = cos(a) * 41.5, bz = sin(a) * 32.5;
+    if (abs(bx) < 6.5 || abs(bz) < 6.5) continue;
+    const by = oasisTerrain(bx, bz);
+    mesh(paths, tuft, pick([0x5a9e58, 0x76b05c, 0x488854]), bx, by + 0.55, bz, 2.2, 1.5, 2.2, "canopy");
+    if (i % 3 === 0) {
+      ball(paths, pick([yolk, rose, milk]), bx + 0.9, by + 0.55, bz + 0.6, 0.42, 0.32, 0.42);
+      ball(paths, pick([milk, yolk, rose]), bx - 0.8, by + 0.48, bz - 0.5, 0.36, 0.28, 0.36);
+    }
+  }
+  for (const [gx, gz] of [[-9.5, 76], [9.5, 76], [-9.5, 48], [9.5, 48], [-9.5, -48], [9.5, -48], [-48, -9.5], [48, -9.5]]) {
+    const gy = oasisTerrain(gx, gz);
+    cyl(paths, bark, gx, gy + 1.45, gz, 0.22, 2.9);
+    mesh(paths, tuft, pick([0x5c9b57, 0x79b25d]), gx, gy + 3.4, gz, 3.8, 3.2, 3.8, "canopy");
+    ball(paths, pick([yolk, rose, milk]), gx + 1.4, gy + 0.32, gz + 0.9, 0.55, 0.35, 0.55);
+  }
+  for (const [bx, bz] of [[-6.5, 39], [6.5, 39], [-6.5, -39], [6.5, -39]]) {
+    const by = oasisTerrain(bx, bz);
+    box(paths, oak, bx, by + 0.52, bz, 2.2, 0.14, 0.56, 0.04, "wood");
+    box(paths, teal, bx - 0.8, by + 0.26, bz, 0.14, 0.5, 0.5, 0.03);
+    box(paths, teal, bx + 0.8, by + 0.26, bz, 0.14, 0.5, 0.5, 0.03);
+  }
+  kiln(paths);
 
   // 3. 周边浓密双层森林包围环 + 连续木栅栏 + 东/南/西/北四座实体双开木闸门（极强包围感，绝不接马路！）
   const rimGroup = group(oasisRoot);
@@ -1198,6 +1251,8 @@ function animalPark() {
   // 绿洲南游客总站旁停靠的生态观光接驳巴士（与城内中央街心公园总站巴士首尾呼应，空间逻辑 100% 闭环）
   const oasisBus = buildOasisShuttle(oasisRoot, 9.2, 107.2, -0.18);
   oasisBus.position.y = oasisTerrain(9.2, 107.2) + 0.04;
+  kiln(oasisBus);
+  kiln(rimGroup);
   oasisBlock(9.2, 107.2, 5.6, 2.4);
 
   // 4. 西北 · 阳光萌宠大牧场（x∈[-104, -14], z∈[-104, -14]，带实体围栏 + 两扇可推开牧场木闸门！）
@@ -1238,6 +1293,7 @@ function animalPark() {
   ball(nw, 0x77b058, -46, ry0 + 0.45, -48, 6.2, 1.7, 5.6);
   box(nw, bark, -46, ry0 + 0.55, -45.2, 1.2, 1.0, 0.5, 0.1);
   oasisBlock(-46, -48, 5.0, 4.6);
+  kiln(nw);
 
   // 5. 西南 · 热带疏林大草原（x∈[-106, -16], z∈[16, 104]，45m大象草原 + 3.2m长颈鹿天空栈道！）
   const sw = group(oasisRoot);
@@ -1271,6 +1327,7 @@ function animalPark() {
     flat(sw, 0xc79563, rx, ry + 0.08, 71, 0.65, 0.14, 5.0, "wood");
   }
   sign(sw, "3.2m 长颈鹿天空观景台 · 晴夜观星", -68, gyBase + 4.3, 66.1, 4.8, 0.56);
+  kiln(sw);
 
   // 6. 东南 · 温泉水泽与南极冰岩海湾（x∈[16, 106], z∈[16, 104]）
   const se = group(oasisRoot);
@@ -1285,7 +1342,7 @@ function animalPark() {
   oasisBlock(44, 48, 10.6, 8.6);
   const steam = [];
   for (let i = 0; i < 5; i++) {
-    const sb = ball(se, milk, 44 + (i - 2) * 1.6, cy0 + 0.7, 48 + sin(i) * 1.4, 1);
+    const sb = ball(oasisRoot, milk, 44 + (i - 2) * 1.6, cy0 + 0.7, 48 + sin(i) * 1.4, 1);
     steam.push(sb);
   }
   // 火烈鸟红树浅滩（68, 44，18m × 12m）
@@ -1309,6 +1366,7 @@ function animalPark() {
   const iceSlide = box(se, 0xc3eaf7, 86.2, pgy0 + 1.25, 79.4, 6.2, 0.3, 2.2, 0.1);
   iceSlide.rotation.z = 0.36;
   oasisBlock(91, 78, 8.4, 7.2);
+  kiln(se);
 
   // 7. 东北 · 东方竹海山谷 + 35m 秋枫鹿林 + 猴面包树坡 + 蕨类幽谷（x∈[16, 106], z∈[-104, -16]）
   const ne = group(oasisRoot);
@@ -1354,6 +1412,7 @@ function animalPark() {
   gable(ne, 88, oy0 + 4.6, -34, 2.5, 2.3, 0.85, cream, teal);
   lamp(ne, 88, oy0 + 4.2, -32.8, 0.32);
   oasisBlock(88, -34, 1.8, 1.8);
+  kiln(ne);
 
   // ---------------- C. 创建 17 位核心动物 + 迎宾鹿/羊驼/草原同伴（进门沿主道 20m 内即可一眼见到生动动物群！） ----------------
   const elephant = buildElephant(oasisRoot);

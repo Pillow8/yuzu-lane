@@ -192,8 +192,10 @@ const miniLandmarks = [
 ];
 const miniLandmarksSvg = miniLandmarks
   .map(
-    ([label, lx, lz, col]) =>
-      `<g ${label === fairWheel.name ? 'id="miniFair"' : ""} transform="translate(${lx} ${lz})"><circle r="4.6" fill="${col}" stroke="#fff" stroke-width="1.6"/><text class="mm-lm" y="-7.5">${label}</text></g>`,
+    ([label, lx, lz, col]) => {
+      const below = label === "垂钓台" || label === "服装店" || label === "绿洲总站";
+      return `<g ${label === fairWheel.name ? 'id="miniFair"' : ""} transform="translate(${lx} ${lz})"><circle r="4.6" fill="${col}" stroke="#fff" stroke-width="1.6"/><text class="mm-lm" y="${below ? 11.5 : -7.5}">${label}</text></g>`;
+    },
   )
   .join("");
 const oasisMiniSvg = `

@@ -355,8 +355,8 @@ function buildRiverLantern(parent, big = false) {
 }
 
 function initLiving() {
-  // ---------------- 1. 拾木旧物家具行（x=-54, z=58.5） ----------------
-  const pf = cell(FURN_SHOP_X, FURN_SHOP_Z);
+  // ---------------- 1. 拾木旧物家具行（x=-22.5, z=56.5） ----------------
+  const pf = group(cell(FURN_SHOP_X, FURN_SHOP_Z));
   flat(pf, 0xe4cda5, FURN_SHOP_X, 0.06, FURN_SHOP_Z + 1.2, 15.2, 0.04, 11.4, "paving");
   // 主木构展棚（北半部建筑 + 南半部露天阳光展示廊）
   box(pf, cream, FURN_SHOP_X, 1.8, FURN_SHOP_Z - 1.2, 12.6, 3.4, 5.2, 0.12, "plaster");
@@ -375,10 +375,24 @@ function initLiving() {
   lamp(pf, FURN_SHOP_X - 4.4, 2.55, FURN_SHOP_Z + 4.1, 0.28);
   lamp(pf, FURN_SHOP_X + 4.4, 2.55, FURN_SHOP_Z + 4.1, 0.28);
   block(FURN_SHOP_X, FURN_SHOP_Z - 1.1, 12.4, 5.1);
+  kiln(pf);
   action(FURN_SHOP_X, FURN_SHOP_Z + 4.6, "逛拾木旧物家具行", openFurnShop, 3.2);
 
+  // ---------------- 1.5 白沙亲水休憩角（家具行与水族馆之间的滨水茶座花坛，消除空地单调感！） ----------------
+  const pr = group(cell(-10.5, 59.0));
+  flat(pr, 0xebd8b8, -10.5, 0.065, 59.2, 8.2, 0.04, 6.2, "paving");
+  patio(pr, -12.2, 59.8, true);
+  patio(pr, -8.4, 58.6, true);
+  garden(pr, -10.5, 55.8, 6.8, 2.2, 18);
+  cyl(pr, bark, -14.2, 1.25, 56.2, 0.16, 2.5);
+  mesh(pr, tuft, 0x5c9b57, -14.2, 2.9, 56.2, 2.9, 2.5, 2.9, "canopy");
+  for (const [ox, oy, oz] of [[-0.7, 2.7, 0.6], [0.6, 3.1, 0.5], [0.1, 2.5, -0.7]])
+    ball(pr, yolk, -14.2 + ox, oy, 56.2 + oz, 0.24);
+  block(-14.2, 56.2, 0.7, 0.7);
+  kiln(pr);
+
   // ---------------- 2. 白沙水族馆（x=4.5, z=56.2，露天晴空中庭三座活体大水箱，无顶棚遮挡） ----------------
-  const pa = cell(AQUA_X, AQUA_Z);
+  const pa = group(cell(AQUA_X, AQUA_Z));
   flat(pa, 0xdce6e4, AQUA_X, 0.06, AQUA_Z + 0.8, 18.6, 0.05, 11.4, "paving");
   // 环绕式海岸白蓝花架门廊（中央天空中庭完全敞开，俯视/跟随镜头一览无余！）
   for (const sx of [-8.2, -3.6, 3.6, 8.2]) {
@@ -479,11 +493,12 @@ function initLiving() {
   portal.add(pGlass);
   ring(portal, 0x7ef2ff, 0, 4.35, 0, 1.95, 0.14, true);
   boardSign(pa, "↓ 潜入地下巨型海底世界", AQUA_X + 2.8, 4.7, AQUA_Z + 2.5, 4.8, 0.62, 0);
+  kiln(pa);
   action(AQUA_X + 2.8, AQUA_Z + 3.2, "🐋 潜入白沙海底世界（长隆级地下海洋馆）", () => enterAquariumWorld(), 3.6);
   action(AQUA_X - 3.4, AQUA_Z + 4.8, "白沙水族馆 · 捐赠与导览", openAquarium, 2.6);
 
   // ---------------- 2.5 织云裁缝与自由穿搭工坊（服装店 x=24.5, z=55.2） ----------------
-  const pb = cell(BOUTIQUE_X, BOUTIQUE_Z);
+  const pb = group(cell(BOUTIQUE_X, BOUTIQUE_Z));
   flat(pb, 0xf2dfc2, BOUTIQUE_X, 0.06, BOUTIQUE_Z + 1.2, 11.4, 0.04, 10.6, "paving");
   box(pb, 0xfff5e4, BOUTIQUE_X, 1.8, BOUTIQUE_Z - 1.1, 9.6, 3.4, 4.8, 0.12, "plaster");
   gable(pb, BOUTIQUE_X, 3.9, BOUTIQUE_Z - 1.1, 10.4, 5.6, 1.35, 0xfff5e4, rose);
@@ -499,13 +514,14 @@ function initLiving() {
   lamp(pb, BOUTIQUE_X - 3.2, 2.55, BOUTIQUE_Z + 3.2, 0.26);
   lamp(pb, BOUTIQUE_X + 3.2, 2.55, BOUTIQUE_Z + 3.2, 0.26);
   block(BOUTIQUE_X, BOUTIQUE_Z - 1.1, 9.5, 4.7);
+  kiln(pb);
   action(BOUTIQUE_X, BOUTIQUE_Z + 3.8, "👗 逛织云服装店 · 自由定制造型与穿搭", () => openWardrobe(true), 3.4);
 
   // 动态活体鱼群层（放在 outside 下，首帧 tickLiving 读取存档后自动同步）
   livingState.tankGroup = group(outside);
 
   // ---------------- 3. 白沙亲水垂钓栈桥 & 放柚子河灯木台（z=64.5..71.2，完全无遮挡河景） ----------------
-  const pp = cell(PIER_FISH_X, PIER_FISH_Z);
+  const pp = group(cell(PIER_FISH_X, PIER_FISH_Z));
   flat(pp, 0xc79563, 4.2, 0.14, 66.6, 18.6, 0.16, 4.4, "wood");
   for (const px of [PIER_LANTERN_X, PIER_FISH_X]) {
     flat(pp, 0xb98552, px, 0.12, 69.8, 5.4, 0.16, 3.6, "wood");
@@ -528,6 +544,7 @@ function initLiving() {
   }
   cyl(pp, bark, PIER_LANTERN_X - 2.1, 0.72, 68.4, 0.09, 1.4);
   boardSign(pp, "放柚子河灯", PIER_LANTERN_X - 2.1, 1.45, 68.4, 2.0, 0.42, P);
+  kiln(pp);
 
   action(PIER_FISH_X, PIER_FISH_Z, "白沙栈桥 · 抛竿垂钓", openFishing, 2.9);
   action(PIER_LANTERN_X, PIER_LANTERN_Z, "河畔木台 · 放柚子河灯", openLanterns, 2.9);

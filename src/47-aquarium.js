@@ -197,10 +197,13 @@ function initAquariumWorld() {
   box(arch, 0x0e3859, -26, 5.5, -29, 1.0, 13, 26);
   box(arch, 0x0e3859, 26, 5.5, -29, 1.0, 13, 26);
   flat(arch, 0x356c8a, 0, 0.08, -29, 52, 0.2, 24);
-  // 巨型海底礁石与发光海葵群
+  // 巨型海底礁石、发光海葵群与深海海草剪影（增加巨幕池纵深层次）
   for (const [rx, rz, rw, rh] of [[-16, -26, 5.5, 3.6], [-6, -32, 7.2, 4.8], [8, -28, 6.4, 4.1], [18, -25, 5.0, 3.2], [0, -23, 4.2, 2.2]]) {
     ball(arch, 0x2a4e68, rx, rh * 0.45, rz, rw, rh, rw * 0.8);
     ball(arch, pick([rose, yolk, 0x5ee0d4, 0x9b7be8]), rx + 0.8, rh * 0.88, rz + 0.5, 1.2, 0.8, 1.2);
+    ball(arch, pick([0x72f0dc, 0xff9ec7, 0xffe478]), rx - 0.9, rh * 0.72, rz + 0.8, 0.85, 0.65, 0.85);
+    for (let k = -1; k <= 1; k++)
+      cyl(arch, 0x276e66, rx + k * 1.4, rh * 0.6 + 1.1, rz + 1.6, 0.12, 2.4 + abs(k) * 0.7);
   }
   // 40m × 11m 巨型透明亚克力观景幕墙 + 流线金属框架（无低顶遮挡镜头！）
   const giantGlass = new T.Mesh(new T.BoxGeometry(48, 10.6, 0.35), waterMat(0x2899cc, 0.24));
@@ -270,20 +273,27 @@ function initAquariumWorld() {
   }
   if (schoolInst.instanceColor) schoolInst.instanceColor.needsUpdate = true;
   aquaRoot.add(schoolInst);
+  // 24 颗上升发光气泡 InstancedMesh 合批（24 DrawCalls -> 1 DrawCall！）
+  const bubbleCount = 24;
+  const bubbleInst = new T.InstancedMesh(
+    memo("aquaBub", () => new T.SphereGeometry(0.18, 6, 6)),
+    glowMat(0xbdf6ff, 0.55),
+    bubbleCount,
+  );
+  bubbleInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  bubbleInst.frustumCulled = false;
+  aquaRoot.add(bubbleInst);
   const bubbles = [];
-  for (let i = 0; i < 24; i++) {
-    const bm = new T.Mesh(new T.SphereGeometry(0.16 + (i % 3) * 0.07, 6, 6), glowMat(0xbdf6ff, 0.55));
-    aquaRoot.add(bm);
-    bubbles.push({ m: bm, x: -18 + (i % 8) * 5.2, z: -20 - (i % 3) * 3.5, ph: i * 0.37 });
+  for (let i = 0; i < bubbleCount; i++) {
+    bubbles.push({ x: -18 + (i % 8) * 5.2, z: -20 - (i % 3) * 3.5, ph: i * 0.37, sc: 0.78 + (i % 3) * 0.36 });
   }
 
   // ---------------- 3. 360° 透明海底拱形玻璃隧道 → 白沙河心水底圆厅（z=12..46） ----------------
-  // 隧道外侧深蓝海幕与拱形发光金属肋骨（高 5.8m，通透浪漫！）
+  // 隧道外侧深蓝海幕与拱形发光金属肋骨（共享几何与材质，高 5.8m 通透浪漫！）
+  const ribGeo = memo("aquaRib", () => new T.TorusGeometry(5.1, 0.16, 8, 28, P));
+  const ribMat = new T.MeshLambertMaterial({ color: 0x3b86ab });
   for (let z = 14; z <= 36; z += 3.6) {
-    const rib = new T.Mesh(
-      new T.TorusGeometry(5.1, 0.16, 8, 28, P),
-      new T.MeshLambertMaterial({ color: 0x3b86ab }),
-    );
+    const rib = new T.Mesh(ribGeo, ribMat);
     rib.position.set(0, 0.1, z);
     aquaRoot.add(rib);
   }
@@ -322,6 +332,9 @@ function initAquariumWorld() {
   cyl(arch, 0x1d2b4f, -41, 0.45, 3, 5.4, 0.9);
   aquaBlock(-41, 3, 5.2, 5.2);
   sign(arch, "🪼 梦幻水母万花筒殿堂", -41, 8.2, 3, 6.4, 0.72, "#2d1d57", "#ffe4fa");
+  const jellyMats = jellyColors.map((col) => glowMat(col, 0.88));
+  const jDomeGeo = memo("aquaJDome", () => new T.SphereGeometry(0.46, 10, 8));
+  const jTenGeo = memo("aquaJTen", () => new T.CylinderGeometry(0.025, 0.012, 0.72, 5));
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU;
     const tx = -41 + cos(a) * 11.5, tz = 3 + sin(a) * 10.5;
@@ -331,16 +344,16 @@ function initAquariumWorld() {
     aquaRoot.add(cylMesh);
     cyl(arch, 0x1a2744, tx, 0.4, tz, 3.0, 0.8);
     aquaBlock(tx, tz, 2.9, 2.9);
-    // 每座塔内放 2 只发光漂浮水母
+    // 每座塔内放 2 只发光漂浮水母（共享几何与材质，零冗余显存！）
     for (let k = 0; k < 2; k++) {
       const jm = group(aquaRoot);
-      const jMat = glowMat(col, 0.88);
-      const dome = new T.Mesh(new T.SphereGeometry(0.46 - k * 0.1, 10, 8), jMat);
-      dome.scale.set(1, 0.65, 1);
+      const jMat = jellyMats[i % jellyMats.length];
+      const dome = new T.Mesh(jDomeGeo, jMat);
+      dome.scale.set(1 - k * 0.22, (1 - k * 0.22) * 0.65, 1 - k * 0.22);
       jm.add(dome);
       for (let t = 0; t < 4; t++) {
         const ta = (t / 4) * TAU;
-        const ten = new T.Mesh(new T.CylinderGeometry(0.025, 0.012, 0.72, 5), jMat);
+        const ten = new T.Mesh(jTenGeo, jMat);
         ten.position.set(cos(ta) * 0.16, -0.42, sin(ta) * 0.16);
         jm.add(ten);
       }
@@ -376,9 +389,10 @@ function initAquariumWorld() {
     aquaBlock(sx, 11.8, 11.2, 3.4);
   }
   const donatedGroup = group(aquaRoot);
+  kiln(arch);
 
   aquaState = {
-    sharks, mantas, school, schoolInst, bubbles, turtles, jellyTowers, belugas,
+    sharks, mantas, school, schoolInst, bubbles, bubbleInst, turtles, jellyTowers, belugas,
     donatedGroup, donatedFish: [], donatedKey: "",
     jellyPalette: 0,
   };
@@ -498,10 +512,18 @@ function tickAquariumWorld(dt) {
     }
     aquaState.schoolInst.instanceMatrix.needsUpdate = true;
   }
-  // 4. 发光上升气泡柱
-  for (const b of aquaState.bubbles) {
-    const py = ((t * 1.6 + b.ph * 2.5) % 9.5) + 0.8;
-    at(b.m, b.x + sin(t * 2 + b.ph) * 0.25, py, b.z);
+  // 4. 发光上升气泡柱（InstancedMesh 零 GC 单批更新）
+  if (aquaState.bubbleInst) {
+    _fishQuat.identity();
+    for (let i = 0; i < aquaState.bubbles.length; i++) {
+      const b = aquaState.bubbles[i];
+      const py = ((t * 1.6 + b.ph * 2.5) % 9.5) + 0.8;
+      _fishPos.set(b.x + sin(t * 2 + b.ph) * 0.25, py, b.z);
+      _fishScale.setScalar(b.sc);
+      _fishMat4.compose(_fishPos, _fishQuat, _fishScale);
+      aquaState.bubbleInst.setMatrixAt(i, _fishMat4);
+    }
+    aquaState.bubbleInst.instanceMatrix.needsUpdate = true;
   }
   // 5. 海底隧道与河心圆厅绿海龟
   for (const tu of aquaState.turtles) {

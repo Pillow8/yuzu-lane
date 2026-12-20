@@ -202,11 +202,11 @@ function initFair() {
   }
   sign(plaza, "旋转木马", 131.7, 3.89, 105.11, 2.83, .58, "#9c463e");
   for (const s of [-1, 1]) ball(bulbs, fairGold, 131.7 + 1.54 * s, 3.91, 105.1, .25);
-  const signpost = group(plaza, 138.85, 0, 103.22, P);
-  cyl(signpost, bark, 0, 1.08, 0, .18, 2.19);
-  sign(signpost, "白沙滨水游园广场", 0, 1.89, .14, 3.18, .64);
-  ball(bulbs, fairGold, 138.85, 2.41, 103.22, .43);
-  block(138.85, 103.22, .25, .25);
+  const signpost = group(plaza, 140.4, 0, 102.55, P);
+  cyl(signpost, bark, 0, 1.18, 0, .18, 2.38);
+  sign(signpost, "白沙滨水游园广场", 0, 2.02, .14, 3.18, .64);
+  ball(bulbs, fairGold, 140.4, 2.54, 102.55, .43);
+  block(140.4, 102.55, .25, .25);
   fairFinish(plaza, bulbs);
   // 乘坐中拦截起跳与切镜，实体键、触控快捷键共用，保留原有 K 和菜单处理。
   addEventListener("keydown", e => {
