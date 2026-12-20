@@ -31,7 +31,8 @@ function updateRigs() {
     matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
   );
   for (let m of instancePools.values()) m.count = 0;
-  for (let o of [hero, guest5, ...walkers, ...npc.map((n) => n.o)]) {
+  const targets = state.inPark || state.inAqua ? [hero] : [hero, guest5, ...walkers, ...npc.map((n) => n.o)];
+  for (let o of targets) {
     if (!o?.visible || (state.inRoom && o !== hero && o!==guest5)) continue;
     rigBall.center.copy(o.position);
     rigBall.center.y += 0.92;
@@ -55,9 +56,13 @@ function updateRigs() {
     }
 }
 // One material batch for small groups with unique geometry. Leave repeated geometry instanced.
+const _csInv = new T.Matrix4(),
+  _csM = new T.Matrix4(),
+  _csN = new T.Matrix3(),
+  _csV = new V();
 function combineStatic(p) {
-  let inv = p.matrixWorld.clone().invert(),
-    pool = new Map();
+  _csInv.copy(p.matrixWorld).invert();
+  let pool = new Map();
   p.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || !o.material.userData.style) return;
     let s = o.material.userData.style;
@@ -71,17 +76,16 @@ function combineStatic(p) {
       color = [],
       index = [];
     for (let o of list) {
-      let g = o.geometry,
-        m = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld);
-      if(m.determinant()===0){o.removeFromParent();continue}
-      let n = new T.Matrix3().getNormalMatrix(m),
-        v = new V(),
-        offset = position.length / 3;
+      let g = o.geometry;
+      _csM.multiplyMatrices(_csInv, o.matrixWorld);
+      if(_csM.determinant()===0){o.removeFromParent();continue}
+      _csN.getNormalMatrix(_csM);
+      let offset = position.length / 3;
       for (let j = 0; j < g.attributes.position.count; j++) {
-        v.fromBufferAttribute(g.attributes.position, j).applyMatrix4(m);
-        position.push(v.x, v.y, v.z);
-        v.fromBufferAttribute(g.attributes.normal, j).applyNormalMatrix(n);
-        normal.push(v.x, v.y, v.z);
+        _csV.fromBufferAttribute(g.attributes.position, j).applyMatrix4(_csM);
+        position.push(_csV.x, _csV.y, _csV.z);
+        _csV.fromBufferAttribute(g.attributes.normal, j).applyNormalMatrix(_csN);
+        normal.push(_csV.x, _csV.y, _csV.z);
         let c = o.material.color;
         color.push(c.r, c.g, c.b);
       }

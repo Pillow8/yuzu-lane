@@ -15,7 +15,8 @@ function resize() {
   r.setSize(w, h, false);
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
-  let res = [1024, 2048, 2048][quality];
+  let mobile = w < 720 || document.body.classList.contains("touchLane");
+  let res = mobile ? (quality >= 2 ? 1536 : 1024) : [1024, 2048, 2048][quality];
   if (sun.shadow.mapSize.x !== res) {
     sun.shadow.mapSize.set(res, res);
     sun.shadow.map?.dispose();
@@ -23,6 +24,16 @@ function resize() {
   }
   dirty = true;
 }
+const _cSunGold = new T.Color(0xff9960),
+  _cSunNight = new T.Color(0x8097e1),
+  _cHemiGold = new T.Color(0xffddb5),
+  _cHemiNight = new T.Color(0x788cd3),
+  _cGndNight = new T.Color(0x8861a4),
+  _cBgGold = new T.Color(0xf7b795),
+  _cBgNight = new T.Color(0x2b426c),
+  _cBgDim = new T.Color(0xb1bdc4),
+  _cBgDawn = new T.Color(0x7087b4),
+  _cHemiDawn = new T.Color(0x899fe7);
 function sunlight() {
   hours5.value=state.time;let hr = state.time,
     a = ((hr - 6) * P) / 12,
@@ -32,13 +43,13 @@ function sunlight() {
   let room = state.inRoom;
   sun.color
     .set(0xffedcd)
-    .lerp(color(0xff9960), gold)
-    .lerp(color(0x8097e1), 1 - day);
+    .lerp(_cSunGold, gold)
+    .lerp(_cSunNight, 1 - day);
   hemi.color
     .set(0xcaddff)
-    .lerp(color(0xffddb5), gold * 0.46)
-    .lerp(color(0x788cd3), 1 - day);
-  hemi.groundColor.set(0xe9af93).lerp(color(0x8861a4), 1 - day);
+    .lerp(_cHemiGold, gold * 0.46)
+    .lerp(_cHemiNight, 1 - day);
+  hemi.groundColor.set(0xe9af93).lerp(_cGndNight, 1 - day);
   sun.intensity = room
     ? state.curtain
       ? 0.42
@@ -68,8 +79,8 @@ function sunlight() {
   for (let m of lamps) m.color.set(day < 0.65 ? 0xffcd5b : 0xffecb0);
   scene.background
     .set(room ? 0xf3d7b0 : rain ? 0xb3cbd0 : 0xbadad6)
-    .lerp(color(0xf7b795), gold * 0.61)
-    .lerp(color(0x2b426c), 1 - day);
+    .lerp(_cBgGold, gold * 0.61)
+    .lerp(_cBgNight, 1 - day);
   if (state.inAqua) {
     scene.background.set(0x0b233a);
     sun.color.set(0x9be5ff);
@@ -85,12 +96,12 @@ function sunlight() {
   }
   if(!room&&!state.layer&&!slice&&!state.inAqua){
  let dim=state.weather===3?.37:state.weather===4?.54:state.weather===1?.24:0
- scene.background.lerp(color(0xb1bdc4),dim)
+ scene.background.lerp(_cBgDim,dim)
  sun.intensity*=1-dim;hemi.intensity*=.97+dim*.17
  if(state.weather===4)scene.fog.density*=2.3
  const dawn=clamp(1-abs(hr-5.42)/.94,0,1)
- scene.background.lerp(color(0x7087b4),dawn*.83)
- hemi.color.lerp(color(0x899fe7),dawn*.64)
+ scene.background.lerp(_cBgDawn,dawn*.83)
+ hemi.color.lerp(_cHemiDawn,dawn*.64)
  }
  scene.fog.color.copy(scene.background);
   if (
@@ -503,7 +514,7 @@ function warmDoor() {
     };
     space();
     frame(0);
-    paneView();
+    paneView(true);
     fadeWalls(0);
     sunlight();
     r.render(scene, cam);

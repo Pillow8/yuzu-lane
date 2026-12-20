@@ -223,7 +223,7 @@ function mat(style = "clay") {
     canopy:
       "diffuseColor.rgb*=.49+.069*clamp(q.y,0.,6.)+.1*n+.29*noise2(q.xz*4.);if(season>0. && !(q.x<0.&&q.x> -76.&&q.z< -32.&&q.z> -76.)){float shift=noise2(q.xz*.21);diffuseColor.rgb=mix(diffuseColor.rgb,season<1.5?vec3(.91,.53,.53):season<2.5?vec3(.82,.27,.045):vec3(.33,.43,.39),smoothstep(.32,.81,shift)*.79);}",
     water:
-      "vec2 u=q.xz*vec2(1.6,4.2);float a=noise2(u+tm*.62);float s=noise2(u*.84-vec2(.8,1.)*tm*.48);diffuseColor.rgb*=.82+.3*a+.22*s;diffuseColor.rgb+=vec3(.37,.45,.34)*smoothstep(1.48,1.73,a+s);",
+      "vec2 u=q.xz*vec2(.92,1.85);float a=noise2(u+vec2(tm*.55,tm*.28));float s=noise2(u*1.28-vec2(tm*.42,-tm*.36));float c1=abs(sin((q.x*.65+q.z*.45+a*2.2+tm*.85)*2.1));float c2=abs(cos((q.x*.48-q.z*.72+s*2.2-tm*.7)*2.1));float caust=pow(max(0.,1.-min(c1,c2)*1.6),2.4);float shoreFoam=smoothstep(11.5,14.8,abs(q.z-83.))*step(abs(q.z-83.),17.5)*(.45+.55*a);diffuseColor.rgb*=.84+.24*a+.18*s;diffuseColor.rgb+=vec3(.24,.38,.36)*caust*.55+vec3(.26,.34,.32)*smoothstep(1.42,1.72,a+s)+vec3(.32,.36,.34)*shoreFoam*.38;",
   };
   m.customProgramCacheKey = () => style;
   m.onBeforeCompile = (s) => {
@@ -274,9 +274,65 @@ function mat(style = "clay") {
         "#include <emissivemap_fragment>",
         "totalEmissiveRadiance+=light5*(.34+.58*key5)*mix(vec3(1.,.37,.057),vec3(.59,.65,.71),step(.77,key5));",
       );
+    if (style === "water")
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        "float wband=smoothstep(16.5,5.5,abs(q.z-83.));float lwave=smoothstep(.42,.92,sin(q.x*.34+tm*1.45+sin(q.z*.9+tm)*1.2)*.5+.5);float shimmer=pow(max(0.,sin(q.x*1.8-tm*1.8)*cos(q.z*2.2+tm*1.3)),4.);totalEmissiveRadiance+=vec3(.12,.24,.26)*shimmer*(1.-glow*.55)+vec3(.88,.44,.11)*glow*wband*(.14+.36*lwave);",
+      );
   };
   materials.set(style, m);
   return m;
+}
+function causticWaterMat(hex, opacity = 0.28) {
+  const m = new T.MeshLambertMaterial({ color: hex, transparent: true, opacity, depthWrite: false });
+  m.customProgramCacheKey = () => "aquawater";
+  m.onBeforeCompile = (s) => {
+    s.uniforms.tm = timeU;
+    s.uniforms.worldCurve = worldCurve;
+    s.vertexShader = `uniform vec3 worldCurve; varying vec3 vAqPos;
+      ` + s.vertexShader.replace("#include <project_vertex>", `
+      vec4 p0 = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        p0 = instanceMatrix * p0;
+      #endif
+      p0 = modelMatrix * p0;
+      vAqPos = p0.xyz;
+      ${T.ShaderChunk.project_vertex.replace("gl_Position =", `
+        float run = max(length(p0.xz - worldCurve.xy) - 9., 0.);
+        float arc = min(run, 60.);
+        mvPosition.xyz -= viewMatrix[1].xyz * (worldCurve.z * arc * (2. * run - arc));
+        gl_Position =`)}`);
+    s.fragmentShader = `uniform float tm; varying vec3 vAqPos;
+      ` + s.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      float aqA = sin(vAqPos.x * 1.45 + vAqPos.y * 0.95 + tm * 1.35);
+      float aqB = cos(vAqPos.z * 1.35 - vAqPos.y * 1.15 - tm * 1.12);
+      float aqCaust = smoothstep(0.62, 0.98, (aqA * aqB) * 0.5 + 0.5);
+      float aqRay = smoothstep(0.2, 0.95, sin((vAqPos.x + vAqPos.z) * 0.55 + tm * 0.55) * 0.5 + 0.5) * smoothstep(0.4, 9.0, vAqPos.y);
+      totalEmissiveRadiance += vec3(0.22, 0.56, 0.68) * (aqCaust * 0.36 + aqRay * 0.16);`);
+  };
+  return m;
+}
+function instFishGeo() {
+  return memo("instFish", () => {
+    const g = new T.SphereGeometry(0.14, 8, 6);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      z *= 2.35;
+      // 后端收窄再展开成柔和流线尾鳍
+      if (z < -0.14) {
+        const tailT = (-0.14 - z) / 0.2;
+        x *= max(0.18, 0.55 - tailT * 0.32);
+        y *= 0.65 + tailT * 0.95;
+      } else {
+        x *= 0.72;
+        y *= 1.02;
+      }
+      p.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
 }
 const unique = new Map();
 function mesh(p, geo, c, x, y, z, w, h, d, style = "clay") {

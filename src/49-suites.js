@@ -184,6 +184,19 @@ function suite(k) {
   lamp(p, 0, 2.91, -0.68, 0.51);
   kiln(p);
   rooms[k] = { o, walls, blocks };
+  if (k >= 4) pruneSuites(k);
+}
+const suiteLRU = [];
+function pruneSuites(keepId) {
+  const idx = suiteLRU.indexOf(keepId);
+  if (idx >= 0) suiteLRU.splice(idx, 1);
+  suiteLRU.push(keepId);
+  while (suiteLRU.length > 6) {
+    const oldId = suiteLRU.shift();
+    if (oldId === state.roomId || !rooms[oldId]) continue;
+    release(rooms[oldId].o);
+    rooms[oldId] = null;
+  }
 }
 function roomService(k) {
   let s = suites[k],
@@ -251,18 +264,20 @@ function roomService(k) {
   );
 }
 // One local view through the back window, rendered on entry and after a change of light.
-let lastPane = "";
+let lastPane = "",
+  paneDefer = false;
 const paneRT = new T.WebGLRenderTarget(320, 192),
-  paneMat = new T.MeshBasicMaterial({ map: paneRT.texture });
-function paneView() {
+  paneMat = new T.MeshBasicMaterial({ map: paneRT.texture }),
+  paneCam = new T.PerspectiveCamera(67, 5 / 3, 0.12, 86);
+function paneView(immediate = false) {
   if (!state.inRoom) {
     lastPane = "";
+    paneDefer = false;
     return;
   }
   let k = state.roomId,
     stamp = [k, Math.floor(state.time), state.weather].join("/");
   if (stamp === lastPane) return;
-  lastPane = stamp;
   let [, x, z, w] = homes[k],
     b = stock.find((a) => a.dx === x && a.dz === z);
   if (!b) return;
@@ -293,16 +308,24 @@ function paneView() {
       );
     q.userData.pane = true;
   }
-  let c = new T.PerspectiveCamera(67, 5 / 3, 0.12, 106);
-  at(c, x, terrain(x, z) + 2.1, z);
-  c.lookAt(x + sin(b.rot) * 6, terrain(x, z) + 1.68, z + cos(b.rot) * 6);
+  // 首入室将离屏窗景渲染推迟 1 帧，拆峰避免与建房/室内阴影编译撞在同一帧形成长帧
+  if (!immediate && !lastPane && !paneDefer) {
+    paneDefer = true;
+    return;
+  }
+  paneDefer = false;
+  lastPane = stamp;
+  at(paneCam, x, terrain(x, z) + 2.1, z);
+  paneCam.lookAt(x + sin(b.rot) * 6, terrain(x, z) + 1.68, z + cos(b.rot) * 6);
   outside.visible = true;
   inside.visible = false;
-  stream(x, z, 2, 0, true);
+  stream(x, z, 2, 0, false);
+  const prevShadow = r.shadowMap.enabled;
+  r.shadowMap.enabled = false;
   r.setRenderTarget(paneRT);
-  r.render(scene, c);
+  r.render(scene, paneCam);
   r.setRenderTarget(null);
+  r.shadowMap.enabled = prevShadow;
   inside.visible = true;
   outside.visible = false;
-  dirty = true;
 }

@@ -167,8 +167,7 @@ function initAquariumWorld() {
   aquaBlocks.length = 0;
 
   const deepFloor = 0x162b40, trimBlue = 0x265b7d, neonCyan = 0x62d9f2, goldTrim = 0xe8c47a;
-  const waterMat = (hex, opacity = 0.28) =>
-    new T.MeshLambertMaterial({ color: hex, transparent: true, opacity, depthWrite: false });
+  const waterMat = (hex, opacity = 0.28) => causticWaterMat(hex, opacity);
   const glowMat = (hex, opacity = 0.72) =>
     new T.MeshBasicMaterial({ color: hex, transparent: true, opacity });
 
@@ -228,13 +227,49 @@ function initAquariumWorld() {
     { m: buildMantaRay(aquaRoot, 0.82), cx: 6, cz: -31, rx: 12, rz: 5.5, y: 4.8, spd: -0.28, ph: 2.3 },
     { m: buildMantaRay(aquaRoot, 0.9), cx: 0, cz: 24, rx: 4.2, rz: 10.0, y: 5.4, spd: 0.22, ph: 1.4 }, // 游过 360° 海底隧道头顶！
   ];
+  // 120 尾深海鱼群 InstancedMesh 单批合批（80 尾巨幕厅鲹鱼风暴 + 40 尾环绕 360° 海底隧道与河心圆厅鱼群，仅 1 DrawCall！）
+  const schoolCount = 120;
+  const schoolInst = new T.InstancedMesh(instFishGeo(), mat("clay"), schoolCount);
+  schoolInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  schoolInst.frustumCulled = false;
   const school = [];
-  for (let i = 0; i < 24; i++) {
-    const f = group(aquaRoot);
-    ball(f, i % 3 === 0 ? yolk : 0x79e2f5, 0, 0, 0, 0.18, 0.22, 0.52);
-    flat(f, cream, 0, 0, -0.32, 0.04, 0.22, 0.18);
-    school.push({ m: f, ph: i * 0.42, r: 9 + (i % 6) * 2.1, y: 2.4 + (i % 5) * 1.15, cz: -27 + (i % 3) * 2.2 });
+  const sCol = new T.Color();
+  const sPal = [yolk, 0x79e2f5, 0xfff0a6, 0xff9a62, 0x7df5d4, 0xc3eaff];
+  for (let i = 0; i < schoolCount; i++) {
+    sCol.setHex(sPal[i % sPal.length]);
+    schoolInst.setColorAt(i, sCol);
+    if (i < 80) {
+      school.push({
+        zone: 0,
+        ph: (i / 80) * TAU + (i % 7) * 0.29,
+        rx: 10.5 + (i % 8) * 1.45,
+        rz: 4.0 + (i % 5) * 1.15,
+        cx: ((i % 3) - 1) * 2.2,
+        cz: -28.5 + ((i % 5) - 2) * 1.3,
+        y: 2.1 + (i % 7) * 1.08,
+        spd: 0.3 + (i % 5) * 0.045,
+        dir: i % 4 === 0 ? -1 : 1,
+        sc: 0.85 + (i % 4) * 0.22,
+      });
+    } else {
+      const k = i - 80;
+      const inDome = k >= 22;
+      school.push({
+        zone: inDome ? 2 : 1,
+        ph: (k / 40) * TAU * 2.1,
+        rx: inDome ? 9.4 + (k % 3) * 1.1 : 5.6 + (k % 3) * 0.9,
+        rz: inDome ? 9.4 + (k % 3) * 1.1 : 10.8 + (k % 4) * 0.9,
+        cx: 0,
+        cz: inDome ? 41 : 25,
+        y: 3.2 + (k % 5) * 0.92,
+        spd: 0.28 + (k % 4) * 0.055,
+        dir: k % 2 ? 1 : -1,
+        sc: 0.78 + (k % 3) * 0.2,
+      });
+    }
   }
+  if (schoolInst.instanceColor) schoolInst.instanceColor.needsUpdate = true;
+  aquaRoot.add(schoolInst);
   const bubbles = [];
   for (let i = 0; i < 24; i++) {
     const bm = new T.Mesh(new T.SphereGeometry(0.16 + (i % 3) * 0.07, 6, 6), glowMat(0xbdf6ff, 0.55));
@@ -343,7 +378,7 @@ function initAquariumWorld() {
   const donatedGroup = group(aquaRoot);
 
   aquaState = {
-    sharks, mantas, school, bubbles, turtles, jellyTowers, belugas,
+    sharks, mantas, school, schoolInst, bubbles, turtles, jellyTowers, belugas,
     donatedGroup, donatedFish: [], donatedKey: "",
     jellyPalette: 0,
   };
@@ -360,7 +395,7 @@ function syncUnderwaterDonated() {
   list.forEach((id, idx) => {
     const sp = aquaInfo(id);
     if (!sp) return;
-    const side = idx % 2 === 0 ? -16 : 16;
+    const side = idx % 2 === 0 ? -16 : 10;
     for (let c = 0; c < 2; c++) {
       const m = buildFishMesh(aquaState.donatedGroup, sp);
       m.scale.setScalar(1.35);
@@ -444,12 +479,24 @@ function tickAquariumWorld(dt) {
     mt.m.rotation.y = atan2(-sin(a) * mt.rx * mt.spd, cos(a) * mt.rz * mt.spd);
     for (const [w, s] of mt.m.userData.wings) w.rotation.z = s * 0.32 * sin(t * 2.8 + mt.ph);
   }
-  // 3. 24 条金黄鲹鱼鱼群
-  for (const f of aquaState.school) {
-    const a = t * 0.36 + f.ph;
-    const x = cos(a) * f.r * 1.5, z = f.cz + sin(a) * f.r * 0.45;
-    at(f.m, x, f.y + sin(t * 1.5 + f.ph) * 0.3, z);
-    f.m.rotation.y = atan2(-sin(a) * f.r * 1.5, cos(a) * f.r * 0.45);
+  // 3. 120 尾深海鱼群 InstancedMesh 合批游动（巨幕厅风暴 + 360° 隧道环游，零 GC 分配）
+  if (aquaState.schoolInst) {
+    const scList = aquaState.school;
+    for (let i = 0; i < scList.length; i++) {
+      const f = scList[i];
+      const a = t * f.spd * f.dir + f.ph;
+      const fx = f.cx + cos(a) * f.rx;
+      const fz = f.cz + sin(a) * f.rz;
+      const fy = f.y + sin(t * 1.6 + f.ph) * 0.32;
+      const vx = -sin(a) * f.rx * f.dir, vz = cos(a) * f.rz * f.dir;
+      _fishPos.set(fx, fy, fz);
+      _fishEuler.set(0, atan2(vx, vz) + 0.15 * sin(t * 7.5 + f.ph), 0);
+      _fishQuat.setFromEuler(_fishEuler);
+      _fishScale.setScalar(f.sc);
+      _fishMat4.compose(_fishPos, _fishQuat, _fishScale);
+      aquaState.schoolInst.setMatrixAt(i, _fishMat4);
+    }
+    aquaState.schoolInst.instanceMatrix.needsUpdate = true;
   }
   // 4. 发光上升气泡柱
   for (const b of aquaState.bubbles) {

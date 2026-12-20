@@ -292,6 +292,8 @@ function buildFishMesh(parent, sp) {
 const livingState = {
   waterMeshes: [],
   tankFish: [],
+  ambientSchool: null,
+  ambientFishData: [],
   tankGroup: null,
   donatedKey: "",
   riverLanterns: [],
@@ -299,6 +301,11 @@ const livingState = {
   festBanners: null,
   fishTimer: 0,
 };
+const _fishMat4 = new T.Matrix4(),
+  _fishPos = new T.Vector3(),
+  _fishQuat = new T.Quaternion(),
+  _fishScale = new T.Vector3(),
+  _fishEuler = new T.Euler();
 
 function syncAquariumTanks() {
   if (!livingState.tankGroup) return;
@@ -394,7 +401,7 @@ function initLiving() {
   const tankWater = (parent, hex, x, y, z, w, h, d) => {
     const m = new T.Mesh(
       new T.BoxGeometry(w, h, d),
-      new T.MeshLambertMaterial({ color: hex, transparent: true, opacity: 0.32, depthWrite: false }),
+      causticWaterMat(hex, 0.3),
     );
     m.position.set(x, y, z);
     parent.add(m);
@@ -421,6 +428,36 @@ function initLiving() {
   flat(pa, 0x3b5875, AQUA_X + 7.4, 0.96, AQUA_Z + 0.3, 1.16, 0.08, 4.8);
   boardSign(pa, "月光水母缸", AQUA_X + 6.62, 0.56, AQUA_Z + 0.3, 1.7, 0.34, -P / 2);
   livingState.waterMeshes.push(w0, w1, w2);
+  // 露天三座展缸 InstancedMesh 合批原生观赏鱼群（36 尾多彩小鱼仅占 1 DrawCall，零 GC 更新）
+  const ambBounds = [
+    { cx: AQUA_X - 7.4, cy: 1.55, cz: AQUA_Z + 0.3, rx: 0.36, rz: 1.85, ry: 0.38, n: 12, cols: [0x78e8e0, 0xfff2a8, 0xa8f2d8] },
+    { cx: AQUA_X, cy: 1.72, cz: AQUA_Z - 3.1, rx: 3.4, rz: 0.38, ry: 0.42, n: 16, cols: [0xff9a52, 0xffe46b, 0x62d9f2, 0xff8ab8] },
+    { cx: AQUA_X + 7.4, cy: 1.62, cz: AQUA_Z + 0.3, rx: 0.36, rz: 1.85, ry: 0.38, n: 8, cols: [0x9be6ff, 0xd4b8ff, 0x76c7ff] },
+  ];
+  const ambTotal = ambBounds.reduce((s, b) => s + b.n, 0);
+  const ambInst = new T.InstancedMesh(instFishGeo(), mat("clay"), ambTotal);
+  ambInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  ambInst.frustumCulled = false;
+  const tmpC = new T.Color();
+  let ambIdx = 0;
+  for (const b of ambBounds) {
+    for (let i = 0; i < b.n; i++) {
+      tmpC.setHex(b.cols[i % b.cols.length]);
+      ambInst.setColorAt(ambIdx, tmpC);
+      livingState.ambientFishData.push({
+        b,
+        ph: (i / b.n) * TAU + ambIdx * 0.37,
+        spd: 0.48 + (i % 4) * 0.11,
+        dir: i % 2 ? 1 : -1,
+        sc: 0.65 + (i % 3) * 0.18,
+        yOff: ((i % 5) - 2) * 0.14,
+      });
+      ambIdx++;
+    }
+  }
+  if (ambInst.instanceColor) ambInst.instanceColor.needsUpdate = true;
+  outside.add(ambInst);
+  livingState.ambientSchool = ambInst;
   // 庭院暖灯与馆长捐赠服务台
   for (const lx of [-4.2, 0, 4.2]) lamp(pa, AQUA_X + lx, 3.42, AQUA_Z - 2.3, 0.28);
   box(pa, wood, AQUA_X - 3.6, 0.55, AQUA_Z + 3.6, 2.1, 1.0, 0.85, 0.05, "wood");
@@ -436,7 +473,7 @@ function initLiving() {
   cyl(portal, 0x164a66, 0, 2.2, 0, 3.6, 4.4);
   const pGlass = new T.Mesh(
     new T.CylinderGeometry(1.9, 1.9, 3.6, 20),
-    new T.MeshLambertMaterial({ color: 0x52d4f0, transparent: true, opacity: 0.42, depthWrite: false }),
+    causticWaterMat(0x52d4f0, 0.38),
   );
   pGlass.position.y = 2.0;
   portal.add(pGlass);
@@ -767,8 +804,27 @@ function aquaBook() {
 function tickLiving(dt) {
   syncAquariumTanks();
   const t = elapsed;
-  // 1. 水族馆三座展缸活体鱼群平滑游动（零 GC）
-  if (!state.inRoom && !state.layer) {
+  // 1. 水族馆三座展缸活体鱼群 + InstancedMesh 观赏鱼群平滑游动（零 GC）
+  if (!state.inRoom && !state.layer && !state.inPark && !state.inAqua) {
+    if (livingState.ambientSchool) {
+      livingState.ambientSchool.visible = true;
+      const list = livingState.ambientFishData;
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i], b = f.b;
+        const a = t * f.spd * f.dir + f.ph;
+        const fx = b.cx + cos(a) * b.rx;
+        const fz = b.cz + sin(a) * b.rz;
+        const fy = b.cy + f.yOff + sin(t * 1.9 + f.ph) * b.ry * 0.45;
+        const vx = -sin(a) * b.rx * f.dir, vz = cos(a) * b.rz * f.dir;
+        _fishPos.set(fx, fy, fz);
+        _fishEuler.set(0, atan2(vx, vz) + 0.14 * sin(t * 8.5 + f.ph), 0);
+        _fishQuat.setFromEuler(_fishEuler);
+        _fishScale.setScalar(f.sc);
+        _fishMat4.compose(_fishPos, _fishQuat, _fishScale);
+        livingState.ambientSchool.setMatrixAt(i, _fishMat4);
+      }
+      livingState.ambientSchool.instanceMatrix.needsUpdate = true;
+    }
     for (const f of livingState.tankFish) {
       const { m, b, ph, spd, dir } = f;
       const a = t * spd * dir + ph;
@@ -788,6 +844,8 @@ function tickLiving(dt) {
         if (m.userData.tail) m.userData.tail.rotation.y = 0.42 * sin(t * 9 + ph);
       }
     }
+  } else if (livingState.ambientSchool) {
+    livingState.ambientSchool.visible = false;
   }
   // 2. 柚子河灯节（每 4 天晚 18:30–次日 01:00）与玩家放飞河灯顺流漂浮
   const fest = isLanternFestival();
