@@ -264,7 +264,7 @@ function tickCozy(dt) {
 
   // 3. 四季氛围粒子（夏夜萤火虫 / 春花瓣 / 秋枫叶 / 冬雪花）
   const s = state.season || 0;
-  const showPart = !state.inRoom && !state.layer && !vista && !slice && !rain &&
+  const showPart = !state.inRoom && !state.inAqua && !state.layer && !vista && !slice && !rain &&
     (s !== 0 || hr >= 19.5 || hr < 5);
   const pCol = [0xffe77a, 0xffc6d4, 0xe88842, 0xffffff][s];
   const center = aboard || state;
@@ -285,10 +285,10 @@ function tickCozy(dt) {
   }
 
   // 4. 雨后双彩虹
-  c.rainbow.visible = state.weather === 2 && hr >= 6.5 && hr <= 18.5 && !state.inRoom && !state.layer;
+  c.rainbow.visible = state.weather === 2 && hr >= 6.5 && hr <= 18.5 && !state.inRoom && !state.inAqua && !state.layer;
 
   // 5. 晴夜星空 & 周期流星
-  const clearNight = !rain && (hr >= 20 || hr < 5) && !state.inRoom && !state.layer;
+  const clearNight = !rain && (hr >= 20 || hr < 5) && !state.inRoom && !state.inAqua && !state.layer;
   c.skyGroup.visible = clearNight;
   if (clearNight) {
     const cyc = t % 16;

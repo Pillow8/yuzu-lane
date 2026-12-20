@@ -2,6 +2,7 @@
 
 const FURN_SHOP_X = -22.5, FURN_SHOP_Z = 56.5;
 const AQUA_X = 4.5, AQUA_Z = 56.2;
+const BOUTIQUE_X = 24.5, BOUTIQUE_Z = 55.2;
 const PIER_FISH_X = 8.5, PIER_FISH_Z = 66.5;
 const PIER_LANTERN_X = -0.5, PIER_LANTERN_Z = 66.5;
 
@@ -430,7 +431,38 @@ function initLiving() {
   block(AQUA_X - 7.4, AQUA_Z + 0.3, 1.6, 5.6);
   block(AQUA_X + 7.4, AQUA_Z + 0.3, 1.6, 5.6);
   block(AQUA_X - 3.6, AQUA_Z + 3.6, 2.1, 0.9);
-  action(AQUA_X - 3.4, AQUA_Z + 4.8, "白沙水族馆 · 捐赠与导览", openAquarium, 3.0);
+  // 中央气派潜海玻璃升降通道（一键潜入 140m × 96m 珠海长隆级地下海底世界！）
+  const portal = group(pa, AQUA_X + 2.8, 0.08, AQUA_Z + 0.6);
+  cyl(portal, 0x164a66, 0, 2.2, 0, 3.6, 4.4);
+  const pGlass = new T.Mesh(
+    new T.CylinderGeometry(1.9, 1.9, 3.6, 20),
+    new T.MeshLambertMaterial({ color: 0x52d4f0, transparent: true, opacity: 0.42, depthWrite: false }),
+  );
+  pGlass.position.y = 2.0;
+  portal.add(pGlass);
+  ring(portal, 0x7ef2ff, 0, 4.35, 0, 1.95, 0.14, true);
+  boardSign(pa, "↓ 潜入地下巨型海底世界", AQUA_X + 2.8, 4.7, AQUA_Z + 2.5, 4.8, 0.62, 0);
+  action(AQUA_X + 2.8, AQUA_Z + 3.2, "🐋 潜入白沙海底世界（长隆级地下海洋馆）", () => enterAquariumWorld(), 3.6);
+  action(AQUA_X - 3.4, AQUA_Z + 4.8, "白沙水族馆 · 捐赠与导览", openAquarium, 2.6);
+
+  // ---------------- 2.5 织云裁缝与自由穿搭工坊（服装店 x=24.5, z=55.2） ----------------
+  const pb = cell(BOUTIQUE_X, BOUTIQUE_Z);
+  flat(pb, 0xf2dfc2, BOUTIQUE_X, 0.06, BOUTIQUE_Z + 1.2, 11.4, 0.04, 10.6, "paving");
+  box(pb, 0xfff5e4, BOUTIQUE_X, 1.8, BOUTIQUE_Z - 1.1, 9.6, 3.4, 4.8, 0.12, "plaster");
+  gable(pb, BOUTIQUE_X, 3.9, BOUTIQUE_Z - 1.1, 10.4, 5.6, 1.35, 0xfff5e4, rose);
+  box(pb, 0xe89ca6, BOUTIQUE_X, 2.75, BOUTIQUE_Z + 2.3, 9.2, 0.14, 2.4, 0.04, "felt");
+  for (const sx of [-4.2, 4.2]) cyl(pb, wood, BOUTIQUE_X + sx, 1.38, BOUTIQUE_Z + 3.3, 0.13, 2.7);
+  sign(pb, "👗 织云穿搭工坊 · 自由换装", BOUTIQUE_X, 3.22, BOUTIQUE_Z + 1.5, 5.8, 0.66, "#8c3b55", "#fff7e0");
+  // 橱窗前三套缤纷穿搭展示架
+  for (const [dx, topC, hatC] of [[-2.4, teal, yolk], [0, rose, 0xf2d18c], [2.4, 0x5677b8, rose]]) {
+    cyl(pb, wood, BOUTIQUE_X + dx, 0.65, BOUTIQUE_Z + 2.2, 0.12, 1.3);
+    box(pb, topC, BOUTIQUE_X + dx, 1.05, BOUTIQUE_Z + 2.2, 0.62, 0.72, 0.34, 0.1, "felt");
+    ball(pb, hatC, BOUTIQUE_X + dx, 1.62, BOUTIQUE_Z + 2.2, 0.42, 0.24, 0.42);
+  }
+  lamp(pb, BOUTIQUE_X - 3.2, 2.55, BOUTIQUE_Z + 3.2, 0.26);
+  lamp(pb, BOUTIQUE_X + 3.2, 2.55, BOUTIQUE_Z + 3.2, 0.26);
+  block(BOUTIQUE_X, BOUTIQUE_Z - 1.1, 9.5, 4.7);
+  action(BOUTIQUE_X, BOUTIQUE_Z + 3.8, "👗 逛织云服装店 · 自由定制造型与穿搭", () => openWardrobe(true), 3.4);
 
   // 动态活体鱼群层（放在 outside 下，首帧 tickLiving 读取存档后自动同步）
   livingState.tankGroup = group(outside);
@@ -686,6 +718,7 @@ function openAquarium() {
   const don = state.aquarium || [];
   const bagDonatable = AQUA_META.filter((a) => (state.item[a.name] || 0) > 0 && !don.includes(a.id));
   const opts = [
+    ["🐋 搭乘潜海通道 · 进入地下巨型白沙海底世界！", () => { exit(); enterAquariumWorld(); }],
     ...bagDonatable.map((sp) => [
       `🎁 捐赠「${sp.name}」进展缸（谢礼 +15 C）`,
       () => { donateSpecies(sp, true); openAquarium(); },
@@ -775,8 +808,128 @@ function tickLiving(dt) {
       ul.m.visible = false;
       continue;
     }
-    ul.m.visible = !state.inRoom && !state.layer;
+    ul.m.visible = !state.inRoom && !state.layer && !state.inPark && !state.inAqua;
     at(ul.m, ul.x, -0.34 + 0.04 * sin(t * 2.3 + ul.age), ul.z + 0.25 * sin(t * 0.7 + ul.age));
     ul.m.rotation.y = ul.age * 0.4;
   }
+}
+
+// ======================== 3. 自由穿搭与「织云服装工坊」系统 ========================
+const OUTFIT_HATS = [
+  ["none", "不戴帽子（露出发型）"],
+  ["yuzu", "🍊 软萌小柚子头套"],
+  ["straw", "👒 海边宽檐草帽"],
+  ["bunny", "🐰 可爱垂耳兔发箍"],
+  ["beret", "🎨 画家贝雷帽"],
+  ["cap", "🧢 街角鸭舌帽"],
+  ["crown", "👑 迷你星光小皇冠"],
+];
+const OUTFIT_STYLES = ["经典暖绒开衫", "连帽袋鼠兜卫衣", "海军水手大翻领", "复古撞色背带装"];
+const OUTFIT_COLORS = [
+  [0x317f7c, "青瓷松绿"],
+  [0xe2777a, "草莓珊瑚粉"],
+  [0xf0a63a, "暖阳柚子黄"],
+  [0x3d6899, "深海蔚蓝"],
+  [0x6b9c5e, "森林青草绿"],
+  [0x8a64a6, "薰衣草紫"],
+  [0xd96b43, "焦糖砖橘"],
+  [0xfff2dc, "奶油米白"],
+  [0x353b45, "酷黑炭灰"],
+  [0x6c4a38, "栗子深棕"],
+];
+const OUTFIT_PRESETS = [
+  ["🍊 柚灯星光旅人", { custom: true, hat: "yuzu", hatCol: 0xf0a63a, topCol: 0x317f7c, pantsCol: 0x353b45, hairCol: 0x6c4a38, bagCol: 0xd96b43, style: 1 }],
+  ["🌊 海底世界水手", { custom: true, hat: "straw", hatCol: 0x3d6899, topCol: 0x3d6899, pantsCol: 0xfff2dc, hairCol: 0x353b45, bagCol: 0xf0a63a, style: 2 }],
+  ["🐰 草莓奶油兔兔", { custom: true, hat: "bunny", hatCol: 0xfff2dc, topCol: 0xe2777a, pantsCol: 0xfff2dc, hairCol: 0x6c4a38, bagCol: 0xf0a63a, style: 3 }],
+  ["🌿 湿地森林探险家", { custom: true, hat: "cap", hatCol: 0x6b9c5e, topCol: 0xd96b43, pantsCol: 0x6c4a38, hairCol: 0x353b45, bagCol: 0x6b9c5e, style: 0 }],
+  ["👑 星空小王子", { custom: true, hat: "crown", hatCol: 0xf0a63a, topCol: 0x8a64a6, pantsCol: 0x353b45, hairCol: 0xfff2dc, bagCol: 0x3d6899, style: 1 }],
+];
+
+function applyOutfitPatch(patch) {
+  state.outfit = {
+    custom: true,
+    hat: "yuzu",
+    hatCol: 0xf0a63a,
+    topCol: 0x317f7c,
+    pantsCol: 0x353b45,
+    hairCol: 0x6c4a38,
+    bagCol: 0xd96b43,
+    style: 0,
+    ...(state.outfit || {}),
+    ...patch,
+  };
+  choose(state.id);
+  fx("bell");
+  save();
+}
+
+function openWardrobe(fromShop = false) {
+  const cur = state.outfit || { custom: false, hat: "none", style: 0 };
+  const hatName = OUTFIT_HATS.find(([k]) => k === cur.hat)?.[1] || "默认";
+  const styleName = OUTFIT_STYLES[cur.style || 0];
+  panel(
+    fromShop ? "👗 织云穿搭工坊 · 自由定制造型" : "👗 我的自由穿搭衣橱",
+    `<p>像《我的世界》和动森一样自由定制你的专属造型，从此在街上绝不与任何 NPC 撞脸！当前：<strong>${cur.custom ? `${styleName} · ${hatName}` : "默认居民穿搭"}</strong></p>`,
+    [
+      ["✨ 精选主题套装（一键换装）", () => panel("精选主题套装", "选一套喜欢的主题立刻穿在身上，之后仍可单改配色与帽子：", [
+        ...OUTFIT_PRESETS.map(([name, cfg]) => [name, () => { applyOutfitPatch(cfg); tell("已换上「" + name + "」！"); openWardrobe(fromShop); }]),
+        ["返回穿搭工坊", () => openWardrobe(fromShop)],
+      ])],
+      ["🎩 挑选帽子 / 头饰（7 款）", () => panel("挑选帽子与头饰", "选一款头饰立刻戴上：", [
+        ...OUTFIT_HATS.map(([k, label]) => [(cur.custom && cur.hat === k ? "✓ " : "") + label, () => { applyOutfitPatch({ hat: k }); openWardrobe(fromShop); }]),
+        ["返回穿搭工坊", () => openWardrobe(fromShop)],
+      ])],
+      ["🧥 切换上衣版型（4 款）", () => panel("切换上衣版型", "支持开衫、连帽卫衣、水手大翻领与复古背带装：", [
+        ...OUTFIT_STYLES.map((label, idx) => [(cur.custom && cur.style === idx ? "✓ " : "") + label, () => { applyOutfitPatch({ style: idx }); openWardrobe(fromShop); }]),
+        ["返回穿搭工坊", () => openWardrobe(fromShop)],
+      ])],
+      ["🎨 自定义上衣颜色", () => colorPickerMenu("上衣颜色", "topCol", fromShop)],
+      ["👖 自定义裤子颜色", () => colorPickerMenu("裤子颜色", "pantsCol", fromShop)],
+      ["💇 自定义发色", () => colorPickerMenu("头发颜色", "hairCol", fromShop)],
+      ["🎒 自定义帽子与背包颜色", () => panel("帽子与背包配色", "分别定制帽子和双肩包色彩：", [
+        ["挑选帽子主色", () => colorPickerMenu("帽子主色", "hatCol", fromShop)],
+        ["挑选背包颜色", () => colorPickerMenu("背包颜色", "bagCol", fromShop)],
+        ["返回穿搭工坊", () => openWardrobe(fromShop)],
+      ])],
+      ["🎲 随机来一套灵感穿搭", () => {
+        applyOutfitPatch({
+          custom: true,
+          hat: pick(OUTFIT_HATS)[0],
+          hatCol: pick(OUTFIT_COLORS)[0],
+          topCol: pick(OUTFIT_COLORS)[0],
+          pantsCol: pick(OUTFIT_COLORS)[0],
+          hairCol: pick(OUTFIT_COLORS.slice(6))[0],
+          bagCol: pick(OUTFIT_COLORS)[0],
+          style: Math.floor(rand() * OUTFIT_STYLES.length),
+        });
+        tell("🎲 换上了一套全新的随机灵感穿搭！");
+        openWardrobe(fromShop);
+      }],
+      ["↺ 恢复默认居民外观", () => {
+        state.outfit = { custom: false };
+        choose(state.id);
+        save();
+        tell("已恢复默认居民造型。");
+        exit();
+      }],
+    ],
+  );
+}
+
+function colorPickerMenu(title, field, fromShop) {
+  panel(
+    `选择${title}`,
+    "点击色卡立刻实时试穿：",
+    [
+      ...OUTFIT_COLORS.map(([hex, label]) => [
+        `● ${label}`,
+        () => {
+          applyOutfitPatch({ [field]: hex });
+          tell(`已将${title}换为「${label}」！`);
+          openWardrobe(fromShop);
+        },
+      ]),
+      ["返回穿搭工坊", () => openWardrobe(fromShop)],
+    ],
+  );
 }

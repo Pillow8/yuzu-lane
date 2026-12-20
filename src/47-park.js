@@ -963,11 +963,14 @@ function animalPark() {
     flat(ps, 0xc79563, rx, ry + 0.08, 27.0, 0.56, 0.14, 3.0, "wood");
   }
   sign(ps, "湿地望远与观星台", 35.6, 3.05, 24.0, 3.0, 0.48);
-  // 城内南门迎宾雕塑与导览牌
+  // 城内南门迎宾雕塑与醒目迁园指引牌（杜绝玩家在城内旧草坪误以为动物消失）
   const miniEl = buildElephant(ps);
   at(miniEl, 46.5, 0.09, 29.8);
   miniEl.scale.setScalar(0.55);
   miniEl.rotation.y = 0.35;
+  sign(ps, "🐾 全部动物已迁入 5.7万㎡ 湿地绿洲 · 前方推闸门(E)入园", 52, 2.35, 25.5, 8.6, 0.78, "#25664e", "#fff6d4");
+  for (const sx of [-3.6, 3.6]) cyl(ps, bark, 52 + sx, 1.15, 25.5, 0.14, 2.3);
+  action(52, 26.2, "推门直达 5.7 万㎡ 湿地绿洲大公园", () => enterOasis("south"), 3.6);
   action(57.6, 32.8, "查看柚灯生物手账", faunaBook, 2.5);
   // 城市北门广场草坪
   grass(NORTH_PARK_X, NORTH_PARK_Z, 42, 19.0, 0);
@@ -1030,16 +1033,48 @@ function animalPark() {
   lakeWater.position.set(0, -0.26, 0);
   oasisRoot.add(lakeWater);
 
-  // 十字宽阔主石径（连接东南西北四大闸门，绝无马路！）
+  // 十字宽阔主石径 + 环湖 56m 游园观光大环道（连贯串联 6 大生态区，再也不怕迷路或一片空草！）
   const paths = group(oasisRoot);
   for (let z = -110; z <= 110; z += 4) {
     if (abs(z) < 30) continue;
     flat(paths, 0xe8d7b7, 0, oasisTerrain(0, z) + 0.04, z, 5.6, 0.06, 4.1, "paving");
+    if (abs(z) % 16 === 0) {
+      lamp(paths, -3.5, oasisTerrain(-3.5, z) + 2.4, z, 0.24);
+      cyl(paths, bark, -3.5, oasisTerrain(-3.5, z) + 1.2, z, 0.09, 2.4);
+    }
   }
   for (let x = -110; x <= 110; x += 4) {
     if (abs(x) < 37) continue;
     flat(paths, 0xe8d7b7, x, oasisTerrain(x, 0) + 0.04, 0, 4.1, 0.06, 5.6, "paving");
+    if (abs(x) % 16 === 0) {
+      lamp(paths, x, oasisTerrain(x, -3.5) + 2.4, -3.5, 0.24);
+      cyl(paths, bark, x, oasisTerrain(x, -3.5) + 1.2, -3.5, 0.09, 2.4);
+    }
   }
+  // 环绕大湖的 56m 半径主环道（连贯引导玩家绕园打卡 6 大生态！）
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * TAU;
+    const rx = cos(a) * 56, rz = sin(a) * 54;
+    const seg = flat(paths, 0xe5d1ad, rx, oasisTerrain(rx, rz) + 0.05, rz, 5.6, 0.06, 4.2, "paving");
+    seg.rotation.y = -a;
+    if (i % 6 === 0) {
+      const lx = cos(a) * 59.5, lz = sin(a) * 57.5, ly = oasisTerrain(lx, lz);
+      cyl(paths, bark, lx, ly + 1.25, lz, 0.09, 2.5);
+      lamp(paths, lx, ly + 2.55, lz, 0.24);
+    }
+  }
+  // 清晰多向景区木路牌（每个十字路口一眼看清所有动物在哪！）
+  const guidePost = (gx, gz, rot, text) => {
+    const gy = oasisTerrain(gx, gz);
+    const gg = group(paths, gx, gy, gz, rot);
+    cyl(gg, bark, 0, 1.35, 0, 0.14, 2.7);
+    sign(gg, text, 0, 2.25, 0.12, 5.8, 0.68, "#285d4b", "#fff6d4");
+  };
+  guidePost(0, 96, 0, "← 大象草原/长颈鹿   ↑ 白鹭大湖   水豚温泉/企鹅 →");
+  guidePost(0, 34, 0, "← 西南草原(踩踩背/高高)  ·  东南温泉与企鹅 →");
+  guidePost(0, -34, P, "← 东北青竹海/秋枫鹿林  ·  西北萌宠牧场(猪皮) →");
+  guidePost(-56, 4, P / 2, "← 阳光牧场(猪皮/羊驼/兔)  ·  疏林大草原 →");
+  guidePost(56, 4, -P / 2, "← 温泉水豚/火烈鸟/企鹅  ·  竹海熊猫/红枫鹿 →");
   // 湖上东西/南北四条亲水木栈长桥（y = 0.28）
   flat(paths, 0xc79563, 0, 0.24, 0, 5.8, 0.16, 66, "wood");
   flat(paths, 0xc79563, 0, 0.24, 0, 78, 0.16, 5.8, "wood");
@@ -1072,20 +1107,27 @@ function animalPark() {
   cyl(paths, bark, 14.3, 0.15, 16.0, 0.18, 0.9);
   cyl(paths, bark, 17.7, 0.15, 18.0, 0.18, 0.9);
 
-  // 3. 周边自然密林边界 + 东/南/西/北四座实体双开木闸门（封闭围合，绝不接马路！）
+  // 3. 周边浓密双层森林包围环 + 连续木栅栏 + 东/南/西/北四座实体双开木闸门（极强包围感，绝不接马路！）
   const rimGroup = group(oasisRoot);
-  for (let i = -114; i <= 114; i += 10) {
+  for (let i = -114; i <= 114; i += 7) {
     if (abs(i) > 7) {
-      for (const [tx, tz] of [[i, -115], [i, 115], [-115, i], [115, i]]) {
+      for (const [tx, tz, off] of [[i, -115, -6], [i, 115, 6], [-115, i, -6], [115, i, 6]]) {
         const ty = oasisTerrain(tx, tz);
-        cyl(rimGroup, bark, tx, ty + 1.4, tz, 0.28, 2.8);
-        mesh(rimGroup, tuft, pick([0x5c9658, 0x73aa5c, 0x4b8756]), tx, ty + 3.6, tz, 4.4, 4.2, 4.4, "canopy");
+        cyl(rimGroup, bark, tx, ty + 1.6, tz, 0.3, 3.2);
+        mesh(rimGroup, tuft, pick([0x5c9658, 0x73aa5c, 0x4b8756]), tx, ty + 4.0, tz, 5.0, 4.8, 5.0, "canopy");
+        // 第二层外圈森林树冠增强绿洲环抱感
+        const tx2 = abs(tx) > 100 ? tx + off : tx + sin(i) * 2;
+        const tz2 = abs(tz) > 100 ? tz + off : tz + cos(i) * 2;
+        const ty2 = oasisTerrain(tx2, tz2);
+        mesh(rimGroup, tuft, pick([0x497e4c, 0x5c9455]), tx2, ty2 + 5.2, tz2, 7.2, 6.4, 7.2, "canopy");
       }
-      // 原木围栏连成全园防逃逸外边界
-      flat(rimGroup, oak, i, oasisTerrain(i, 112) + 0.72, 112, 9.8, 0.18, 0.18, "wood");
-      flat(rimGroup, oak, i, oasisTerrain(i, -112) + 0.72, -112, 9.8, 0.18, 0.18, "wood");
-      flat(rimGroup, oak, -112, oasisTerrain(-112, i) + 0.72, i, 0.18, 0.18, 9.8, "wood");
-      flat(rimGroup, oak, 112, oasisTerrain(112, i) + 0.72, i, 0.18, 0.18, 9.8, "wood");
+      // 双横杆原木围栏连成全园防逃逸外边界
+      for (const fy of [0.55, 1.05]) {
+        flat(rimGroup, oak, i, oasisTerrain(i, 112) + fy, 112, 7.1, 0.14, 0.14, "wood");
+        flat(rimGroup, oak, i, oasisTerrain(i, -112) + fy, -112, 7.1, 0.14, 0.14, "wood");
+        flat(rimGroup, oak, -112, oasisTerrain(-112, i) + fy, i, 0.14, 0.14, 7.1, "wood");
+        flat(rimGroup, oak, 112, oasisTerrain(112, i) + fy, i, 0.14, 0.14, 7.1, "wood");
+      }
     }
   }
   const perimeterGates = OASIS_GATES.map((g) => ({
@@ -1248,14 +1290,22 @@ function animalPark() {
   lamp(ne, 88, oy0 + 4.2, -32.8, 0.32);
   oasisBlock(88, -34, 1.8, 1.8);
 
-  // ---------------- C. 创建 17 位园内动物实例并绑定平滑巡游领地 ----------------
+  // ---------------- C. 创建 17 位核心动物 + 迎宾鹿/羊驼/草原同伴（进门沿主道 20m 内即可一眼见到生动动物群！） ----------------
   const elephant = buildElephant(oasisRoot);
-  at(elephant, -46, oasisFootY(-46, 52), 52);
-  elephant.ai = createWanderAI(-46, 52, [-84, -28, 34, 72], 3.8, 7.0);
+  at(elephant, -44, oasisFootY(-44, 54), 54);
+  elephant.ai = createWanderAI(-44, 54, [-82, -18, 34, 82], 3.5, 6.5);
 
   const giraffe = buildGiraffe(oasisRoot);
   at(giraffe, -68, oasisFootY(-68, 60), 60);
   giraffe.rotation.y = 0.08;
+  // 南门迎宾草坡两侧增添长颈鹿同伴、草坪羊驼同伴与湖畔粉红火烈鸟，进门即见生机盎然！
+  const giraffeFriend = buildGiraffe(oasisRoot);
+  at(giraffeFriend, -22, oasisFootY(-22, 82), 82);
+  giraffeFriend.scale.setScalar(0.82);
+  giraffeFriend.rotation.y = 0.9;
+  const welcomeDeer = buildDeer(oasisRoot, 0.95);
+  at(welcomeDeer, 18, oasisFootY(18, 80), 80);
+  welcomeDeer.ai = createWanderAI(18, 80, [10, 36, 68, 96], 3.2, 6.0);
 
   const pig = buildPig(oasisRoot);
   at(pig, -64, oasisFootY(-64, -56), -56);
@@ -1331,7 +1381,7 @@ function animalPark() {
   at(owl, 88, oy0 + 3.82, -34);
 
   parkState = {
-    elephant, giraffe, pig, alpaca, rabbits, capy, capyBaby, otter, ducks,
+    elephant, giraffe, giraffeFriend, welcomeDeer, pig, alpaca, rabbits, capy, capyBaby, otter, ducks,
     flamingos, platypus, penguins, panda, redPanda, lemur, deer, fawn, kiwi, owl, steam,
     perimeterGates, cy0, pgy0, ply0,
     rabbitHappy: 0, penguinSlide: -99,
@@ -1585,8 +1635,13 @@ function tickPark(dt) {
   }
   elephant.tick(t, elBlend, rain, night, dt);
 
-  // 2. 长颈鹿高高
+  // 2. 长颈鹿高高 & 南门迎宾动物
   giraffe.tick(t, dt);
+  if (parkState.giraffeFriend) parkState.giraffeFriend.tick(t + 1.2, dt);
+  if (parkState.welcomeDeer) {
+    const wb = stepWander(parkState.welcomeDeer, 0.95, 1.35, dt);
+    parkState.welcomeDeer.tick(t + 0.8, wb, dt);
+  }
 
   // 3. 小猪猪皮：大牧场自由巡游 / 牧场内跟随（一旦玩家走出牧场木闸门或靠近大闸门，自动在门内停步告别脱离，绝不跑出围栏！）
   let pigOverride = null;

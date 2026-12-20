@@ -197,7 +197,7 @@ function fx(name) {
 function sounds() {
   if (!ac) return;
   let t = ac.currentTime,
-    d = state.inRoom || state.inPark ? 99 : hypot(state.x - tram.position.x, state.z),
+    d = state.inRoom || state.inPark || state.inAqua ? 99 : hypot(state.x - tram.position.x, state.z),
     close = 1 / (1 + d * 0.086);
   ac.wind.frequency.setTargetAtTime(
     state.inRoom
@@ -425,6 +425,13 @@ function neighbourhoodSound() {
         );
       }
     }
+  // 白沙海底世界专属深海空灵声景（轻柔水波回响与梦幻深海低频）
+  if (state.inAqua) {
+    const hz = [196, 246.9, 293.7, 392][Math.floor(elapsed * 0.5) % 4];
+    note(hz, 1.4, 0.032, 0, "sine", 0, hz * 1.04);
+    note(hz * 2, 0.85, 0.018, 0, "sine", 0.25, hz * 1.98);
+    return;
+  }
   // 5.7 万㎡ 湿地绿洲专属生态声景：林间鸟鸣、湖畔微风与夜间猫头鹰（完全隔绝城市车声）
   if (state.inPark) {
     if (state.time >= 5 && state.time < 20) {

@@ -26,6 +26,7 @@ if (touchLane) {
       ...([['灯下议事','Y'],['背包','B'],['街坊手账','J'],['全景','M'],['声音','L'],['挥手 / 车铃','G'],['城市研究','U'],['地下剖面','X'],['拍照','P'],['时间','T']].map(([t,k])=>[t,()=>tapKey('Key'+k)])),
       ['🐾 生物手账',()=>faunaBook()],
       ['🐟 白沙水族图鉴',()=>aquaBook()],
+      ['👗 自由换装衣橱',()=>openWardrobe(false)],
       [state.comfort?'防晕舒适模式：已开启':'开启防晕舒适模式',()=>{state.comfort=!state.comfort;invalidateCamera();save();redraw();tell(state.comfort?'已开启防晕舒适模式':'已关闭防晕舒适模式');exit()}],
       ['净屏观景',()=>{exit();tapKey('KeyH')}]
     ])

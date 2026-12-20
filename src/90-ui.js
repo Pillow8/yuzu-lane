@@ -44,15 +44,17 @@ function redraw() {
   $("who").textContent =
     (state.inRoom
       ? homes[state.roomId][0]
-      : state.inPark
-        ? "湿地绿洲大公园"
-        : slice
-          ? "联合剖面"
-          : state.layer
-            ? floorNames[state.layer]
-            : vista
-              ? "全城总览"
-              : zones[zone()]) +
+      : state.inAqua
+        ? "白沙海底世界"
+        : state.inPark
+          ? "湿地绿洲大公园"
+          : slice
+            ? "联合剖面"
+            : state.layer
+              ? floorNames[state.layer]
+              : vista
+                ? "全城总览"
+                : zones[zone()]) +
     " · " +
     residents[state.id].name;
   $("clock").textContent =
@@ -108,6 +110,7 @@ function reset() {
   state.roomId = 0;
   state.inRoom = false;
   state.inPark = false;
+  state.inAqua = false;
   if (parkState) parkState.pig.followUntil = 0;
   if (leavingRoom) restoreCamera(false);
   state.facing = 2.66;
@@ -217,13 +220,14 @@ function menu() {
   sheet(
     "歇一会儿",
     "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。K 锁视角，V 换视角。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
-      (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁定视角 · 点击解锁 (K)" : "锁定当前视角 (K)") + '</button><button id="comfortBtn" class="' + (state.comfort ? "on" : "") + '">' + (state.comfort ? "防晕舒适模式：已开启" : "防晕舒适模式：关闭") + "</button></div>") +
+      (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁俯仰(可左右转) · 解锁 (K)" : "锁定上下俯仰与视角 (K)") + '</button><button id="comfortBtn" class="' + (state.comfort ? "on" : "") + '">' + (state.comfort ? "防晕舒适模式：已开启" : "防晕舒适模式：关闭") + "</button></div>") +
       "<h3>画质</h3>" +
       row(["低", "中", "高"], "q", null, state.quality) +
       "<br>" +
       row(["节能 30 FPS", "流畅 60 FPS"], "fps", null, state.eco ? 0 : 1) +
-      '<h3>从哪儿开始</h3><p>陆地伙伴 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + ' · 水族馆藏 ' + (state.aquarium || []).length + ' / 10 · 收藏家具 ' + (state.ownedFurn || []).length + ' / 16 · 小柚子精灵 ' + (state.sprites || []).length + ' / 12。</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="aquaBtn">🐟 水族图鉴</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
+      '<h3>从哪儿开始</h3><p>陆地伙伴 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + ' · 水族馆藏 ' + (state.aquarium || []).length + ' / 10 · 收藏家具 ' + (state.ownedFurn || []).length + ' / 16 · 小柚子精灵 ' + (state.sprites || []).length + ' / 12。</p><div class="row"><button id="wardrobeBtn">👗 自由换装</button><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="aquaBtn">🐟 水族图鉴</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
   );
+  if ($("wardrobeBtn")) $("wardrobeBtn").onclick = () => openWardrobe(false);
   $("slots5").onclick = slots5;
   $("nav").onclick = guide;
   $("fauna").onclick = faunaBook;
@@ -239,7 +243,7 @@ function menu() {
   if ($("lockCam"))
     $("lockCam").onclick = () => {
       state.camLock = !state.camLock;
-      tell(state.camLock ? "已锁定视角 · 方向键微调" : "已解锁视角");
+      tell(state.camLock ? "已锁定俯仰与场景视角 · 可自由左右转向" : "已解锁视角");
       save();
       redraw();
       menu();
@@ -350,7 +354,7 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyK" && !aboard) {
     state.camLock = !state.camLock;
-    tell(state.camLock ? "已锁定视角 · 方向键微调" : "已解锁视角");
+    tell(state.camLock ? "已锁定俯仰与场景视角 · 可自由左右转向" : "已解锁视角");
     save();
     redraw();
     return;
@@ -415,8 +419,8 @@ pad.onpointermove = (e) => {
   const sens = state.comfort ? 0.6 : 1;
   const mx = state.comfort ? clamp(e.movementX, -42, 42) : e.movementX;
   const my = state.comfort ? clamp(e.movementY, -42, 42) : e.movementY;
-  if (!state.camLock || first) camera.yaw -= mx * 0.006 * sens;
-  if (my) camera.tilt = clamp(
+  camera.yaw -= mx * 0.006 * sens;
+  if (my && (!state.camLock || first)) camera.tilt = clamp(
     camera.tilt + my * (first ? 0.004 : -0.004) * sens,
     first ? -0.82 : 0.2,
     1.235,

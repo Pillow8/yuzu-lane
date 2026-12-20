@@ -184,9 +184,10 @@ const miniLandmarks = [
   ["咖啡", ...(homeCoord("南风咖啡") || [-130, -25]), "#2f7872"],
   ["M1地铁", 26.5, 32, "#913a66"],
   ["白沙渡", 19, 70, "#3a6ea5"],
-  ["水族馆", AQUA_X, AQUA_Z - 1, "#2587a3"],
+  ["海底世界", AQUA_X, AQUA_Z - 1, "#1e7fa3"],
   ["垂钓台", PIER_FISH_X, PIER_FISH_Z + 1.5, "#37729c"],
   ["家具行", FURN_SHOP_X, FURN_SHOP_Z, "#b9733a"],
+  ["服装店", BOUTIQUE_X, BOUTIQUE_Z, "#c44d73"],
 ];
 const miniLandmarksSvg = miniLandmarks
   .map(
@@ -202,6 +203,7 @@ const oasisMiniSvg = `
   <rect x="58" y="54" width="48" height="50" rx="10" fill="#cbe5ef" stroke="#5ba0bd" stroke-width="1.5"/>
   <rect x="14" y="-106" width="92" height="92" rx="10" fill="#73b16d" stroke="#447d43" stroke-width="1.5"/>
   <rect x="54" y="-100" width="50" height="54" rx="10" fill="#c79e65" opacity=".75"/>
+  <circle cx="0" cy="0" r="55" fill="none" stroke="#ead9b8" stroke-width="5.5"/>
   <path d="M0 -114V114M-114 0H114" stroke="#ead9b8" stroke-width="7"/>
   <ellipse cx="0" cy="0" rx="36" ry="27" fill="#52b9c2" stroke="#d5c69c" stroke-width="3"/>
   <path d="M0 -31V31M-39 0H39" stroke="#c89460" stroke-width="5.5"/>
@@ -217,6 +219,23 @@ const oasisMiniSvg = `
   <text class="mm-zone" x="82" y="84">极地冰湾</text>
   <text class="mm-river" x="0" y="3">白鹭湿地大湖</text>
   ${OASIS_GATES.map((g) => `<g transform="translate(${g.ox} ${g.oz})"><circle r="6" fill="#2d7a53" stroke="#fff" stroke-width="2"/><text class="mm-lm" y="${g.oz < 0 ? 14 : -9}">${g.name.slice(0, 2)}</text></g>`).join("")}
+`;
+const aquaMiniSvg = `
+  <rect x="-72" y="-52" width="144" height="114" rx="12" fill="#0d263d"/>
+  <rect x="-26" y="-42" width="52" height="25" rx="6" fill="#1e6e9c" stroke="#62d9f2" stroke-width="2"/>
+  <rect x="-28" y="-15" width="56" height="30" rx="5" fill="#183854"/>
+  <rect x="-58" y="-12" width="32" height="30" rx="6" fill="#2b1e54" stroke="#b596ff" stroke-width="1.6"/>
+  <rect x="26" y="-12" width="32" height="30" rx="6" fill="#174969" stroke="#7be0ff" stroke-width="1.6"/>
+  <rect x="42" y="-7" width="16" height="20" rx="4" fill="#3da5cf"/>
+  <rect x="-5" y="13" width="10" height="25" fill="#277aa6" stroke="#62d9f2" stroke-width="1.5"/>
+  <circle cx="0" cy="41" r="9" fill="#2889b8" stroke="#7ef2ff" stroke-width="2"/>
+  <text class="mm-river" x="0" y="-28">🐋 40m 鲸鲨巨幕海池</text>
+  <text class="mm-zone" x="0" y="0" style="fill:#dff8ff;stroke:#0d263d">鲸鲨全景大厅</text>
+  <text class="mm-zone" x="-42" y="4" style="fill:#ffdff8;stroke:#2b1e54">水母万花筒</text>
+  <text class="mm-zone" x="42" y="4" style="fill:#e8faff;stroke:#144969">极地白鲸池</text>
+  <text class="mm-zone" x="0" y="27" style="fill:#dff8ff;stroke:#0d263d">360°隧道</text>
+  <text class="mm-zone" x="0" y="43" style="fill:#fff6d4;stroke:#0d263d">河心圆厅</text>
+  <circle cx="0" cy="12" r="4.5" fill="#f0a63a" stroke="#fff" stroke-width="1.5"/>
 `;
 miniOpen.innerHTML = `<svg id="miniSvg" viewBox="-196 -196 392 368" aria-hidden="true">
   <g id="cityMini">
@@ -237,6 +256,7 @@ miniOpen.innerHTML = `<svg id="miniSvg" viewBox="-196 -196 392 368" aria-hidden=
     </g>
   </g>
   <g id="oasisMini" display="none">${oasisMiniSvg}</g>
+  <g id="aquaMini" display="none">${aquaMiniSvg}</g>
   <g id="miniGoal" fill="#a33566" stroke="white" stroke-width="2.4">
     <circle r="8.5" fill="none" stroke="#a33566" stroke-width="4"/>
     <path d="M0 -11L8.5 7.5L0 4L-8.5 7.5Z"/>
@@ -266,11 +286,12 @@ function updateMini() {
   if (miniZoomBtn.textContent !== zLabel) miniZoomBtn.textContent = zLabel;
   miniOpen.classList.toggle("full", !state.miniZoom);
   if (!state.miniMap) return;
-  const inPark = !!state.inPark;
-  attr($("cityMini"), "display", inPark ? "none" : "inline");
+  const inPark = !!state.inPark, inAqua = !!state.inAqua;
+  attr($("cityMini"), "display", !inPark && !inAqua ? "inline" : "none");
   attr($("oasisMini"), "display", inPark ? "inline" : "none");
+  attr($("aquaMini"), "display", inAqua ? "inline" : "none");
   const pos = (x,z) => `translate(${x.toFixed(2)} ${z.toFixed(2)})`;
-  if (!inPark) {
+  if (!inPark && !inAqua) {
     if (miniMask !== state.mask) {
       miniMask = state.mask;
       attr($("miniGate"), "stroke", miniMask & 1 ? "#268868" : "#aa4832");
@@ -284,7 +305,15 @@ function updateMini() {
   }
   const { x, z } = aboard || state;
   let vx, vz, vw, vh;
-  if (inPark) {
+  if (inAqua) {
+    vx = -72; vz = -52; vw = 144; vh = 114;
+    if (state.miniZoom) {
+      const half = 42;
+      vw = vh = half * 2;
+      vx = clamp(x - half, -72, 72 - vw);
+      vz = clamp(z - half, -52, 62 - vh);
+    }
+  } else if (inPark) {
     vx = -124; vz = -124; vw = 248; vh = 248;
     if (state.miniZoom) {
       const half = 66;
@@ -305,7 +334,13 @@ function updateMini() {
   attr($("miniPlayer"), "transform", pos(x,z) + ` rotate(${-actualYaw * 180 / P})`);
   const g = state.goal;
   let spotName;
-  if (inPark) {
+  if (inAqua) {
+    spotName = z > 33 ? "白沙河心 · 360°水底圆厅"
+      : z > 13 ? "360° 透明海底玻璃隧道"
+      : x < -25 ? "西翼 · 梦幻水母万花筒殿堂"
+      : x > 25 ? "东翼 · 极地白鲸剧场池"
+      : "鲸鲨 40m 全景巨幕大厅";
+  } else if (inPark) {
     spotName = oasisLakeFactor(x, z) < 1.15 ? "白鹭湿地大湖"
       : x < -10 && z < -10 ? "西北 · 阳光萌宠大牧场"
       : x < -10 && z > 10 ? "西南 · 热带疏林大草原"
@@ -317,10 +352,11 @@ function updateMini() {
   } else {
     const inSouth = x >= 29 && x <= 75 && z >= 5 && z <= 37;
     const inNorth = x >= 29 && x <= 75 && z >= -31 && z <= -9;
-    const inAqua = x >= AQUA_X - 9.5 && x <= AQUA_X + 9.5 && z >= AQUA_Z - 5.5 && z <= AQUA_Z + 6.5;
+    const inAquaHall = x >= AQUA_X - 9.5 && x <= AQUA_X + 9.5 && z >= AQUA_Z - 5.5 && z <= AQUA_Z + 6.5;
+    const inBoutique = x >= BOUTIQUE_X - 7 && x <= BOUTIQUE_X + 7 && z >= BOUTIQUE_Z - 4 && z <= BOUTIQUE_Z + 6;
     const inPier = x >= PIER_LANTERN_X - 4.5 && x <= PIER_FISH_X + 5.5 && z > 63.2 && z <= 70;
     const inFurn = x >= FURN_SHOP_X - 8 && x <= FURN_SHOP_X + 8 && z >= FURN_SHOP_Z - 5 && z <= FURN_SHOP_Z + 7.5;
-    spotName = inSouth ? "湿地绿洲 · 南门广场" : inNorth ? "湿地绿洲 · 北门广场" : inAqua ? "白沙水族馆" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
+    spotName = inSouth ? "湿地绿洲 · 南门广场" : inNorth ? "湿地绿洲 · 北门广场" : inAquaHall ? "白沙海底世界入口" : inBoutique ? "织云服装穿搭工坊" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
   }
   const infoText = spotName +
     (g ? ` → ${g.name} ${Math.round(hypot(g.x - x, g.z - z))}m` : "");
@@ -354,6 +390,35 @@ miniZoomBtn.onclick = () => {
 };
 
 function guide() {
+  if (state.inAqua) {
+    const { x, z } = state;
+    const halls = [
+      ["🐋 40m 鲸鲨全景巨幕大厅", 0, -9.2],
+      ["🌊 360° 透明海底玻璃隧道", 0, 24],
+      ["✨ 白沙河心 · 360°水底圆厅", 0, 40],
+      ["🪼 西翼 · 梦幻水母万花筒殿堂", -35.5, 3],
+      ["🐳 东翼 · 极地白鲸剧场池", 36, 3],
+      ["🐠 活体捐赠珊瑚展廊", 0, 8],
+    ];
+    const svg = `<svg viewBox="-72 -52 144 114" class="atlas">${aquaMiniSvg}` +
+      `<circle cx="${x}" cy="${z}" r="4.5" fill="#e44c37" stroke="#fff" stroke-width="1.8"/></svg>`;
+    sheet(
+      "🐋 白沙海底世界 · 140×96m 地下巨型海洋馆",
+      `<p>潜行于白沙河底 14 米的梦幻深海世界：40 米鲸鲨巨幕、360° 河心玻璃隧道、水母万花筒与极地白鲸池。点击展厅可瞬间前往。</p>${svg}` +
+      `<h3>🌊 五大海洋馆展厅</h3><div class="tiles">` +
+      halls.map(([n], i) => `<button data-ahall="${i}">${n}</button>`).join("") +
+      `<button id="openAqua">🐟 查看白沙水族图鉴</button>` +
+      `<button id="leaveAquaNow">⬆️ 乘玻璃扶梯返回白沙河地面</button></div>`,
+    );
+    paper.scrollTop = 0;
+    if ($("openAqua")) $("openAqua").onclick = aquaBook;
+    if ($("leaveAquaNow")) $("leaveAquaNow").onclick = () => { exit(); exitAquariumWorld(); };
+    paper.querySelectorAll("[data-ahall]").forEach((el) => (el.onclick = () => {
+      const [n, ax, az] = halls[+el.dataset.ahall];
+      state.x = ax; state.z = az; invalidateCamera(); exit(); tell("已前往 " + n); save();
+    }));
+    return;
+  }
   if (state.inPark) {
     const { x, z } = state;
     const spots = [
@@ -414,7 +479,10 @@ function guide() {
   };
   let route = (name, x, z) =>
     '<button data-go="' + tag(name, x, z) + '">' + name + "</button>";
-  let svg = '<svg viewBox="-196 -196 392 368" class="atlas">' + mapBase + mapBlocks(tag);
+  let svg = '<svg viewBox="-196 -196 392 368" class="atlas">' + mapBase + mapBlocks(tag) +
+    '<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/>' +
+    '<rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/>' +
+    '<text x="-118" y="86" style="fill:#185562;font-size:8px">白沙河</text><text x="118" y="86" style="fill:#185562;font-size:8px">白沙河</text>';
   for (let [j, l] of ways.entries()) {
     svg +=
       '<path fill="none" stroke="' +
@@ -437,6 +505,10 @@ function guide() {
         '" r="2.3" fill="#ffce53" stroke="#61473c"/>';
       return route(t, x, z);
     })
+    .join("");
+  // 同步小地图的全部彩色地标徽章到大地图（大地图与小地图信息完全一致，点击即可标点导航！）
+  svg += miniLandmarks
+    .map(([label, lx, lz, col]) => `<g data-go="${tag(label, lx, lz)}" transform="translate(${lx} ${lz})"><circle r="4.2" fill="${col}" stroke="#fff" stroke-width="1.5"/><text y="-6.8" style="font-size:6.8px;font-weight:800">${label}</text></g>`)
     .join("");
   if (g)
     svg +=
@@ -467,8 +539,11 @@ function guide() {
       '<button id="enterOasisNow">🌿 立即推开南闸门进入大公园</button>' +
       '<button id="openFauna">📖 打开全部 18 种生物手账</button>' +
       "</div>" +
-      '<h3>🏛 亲水水族 · 垂钓河灯 · 旧物家具</h3><div class="tiles">' +
-      route("🏛 白沙水族馆（活体 3 大展缸）", AQUA_X - 3.4, AQUA_Z + 4.8) +
+      '<h3>🏛 亲水海底世界 · 垂钓河灯 · 家具与穿搭</h3><div class="tiles">' +
+      '<button id="enterAquaNow">🐋 潜入地下巨型「白沙海底世界」</button>' +
+      '<button id="openWardrobeNow">👗 打开自由穿搭 / 织云服装工坊</button>' +
+      route("🏛 白沙海底世界地面入口", AQUA_X + 2.8, AQUA_Z + 3.2) +
+      route("👗 织云穿搭工坊（服装店）", BOUTIQUE_X, BOUTIQUE_Z + 3.8) +
       route("🎣 白沙亲水垂钓栈桥", PIER_FISH_X, PIER_FISH_Z) +
       route("🏮 放柚子河灯木台", PIER_LANTERN_X, PIER_LANTERN_Z) +
       route("🪑 拾木旧物家具行（16 款家具）", FURN_SHOP_X, FURN_SHOP_Z + 4.6) +
@@ -523,6 +598,8 @@ function guide() {
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
   if ($("openAqua")) $("openAqua").onclick = aquaBook;
   if ($("enterOasisNow")) $("enterOasisNow").onclick = () => { exit(); enterOasis("south"); };
+  if ($("enterAquaNow")) $("enterAquaNow").onclick = () => { exit(); enterAquariumWorld(); };
+  if ($("openWardrobeNow")) $("openWardrobeNow").onclick = () => openWardrobe(false);
   paper.querySelectorAll("[data-tour]").forEach(
     (el) =>
       (el.onclick = () => {
@@ -650,4 +727,6 @@ function survey(i) {
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
   if ($("openAqua")) $("openAqua").onclick = aquaBook;
   if ($("enterOasisNow")) $("enterOasisNow").onclick = () => { exit(); enterOasis("south"); };
+  if ($("enterAquaNow")) $("enterAquaNow").onclick = () => { exit(); enterAquariumWorld(); };
+  if ($("openWardrobeNow")) $("openWardrobeNow").onclick = () => openWardrobe(false);
 }

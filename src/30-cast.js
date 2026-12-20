@@ -91,8 +91,22 @@ function citizen(p, id, player = false) {
     legs = [],
     eyes = [];
   let [hair, coat, tr, hat, skin] = looks[id],
-    light = 0xfff2d1;
-  if (player && state.coat) coat = [coat, teal, rose, blue][state.coat];
+    light = 0xfff2d1,
+    customHatCol = null,
+    customBagCol = null,
+    customStyle = 0;
+  if (player && typeof state !== "undefined" && state?.outfit?.custom) {
+    const cf = state.outfit;
+    hair = cf.hairCol ?? hair;
+    coat = cf.topCol ?? coat;
+    tr = cf.pantsCol ?? tr;
+    hat = cf.hat ?? "none";
+    customHatCol = cf.hatCol ?? 0x296f6e;
+    customBagCol = cf.bagCol ?? 0xab542e;
+    customStyle = cf.style || 0;
+  } else if (player && typeof state !== "undefined" && state?.coat) {
+    coat = [coat, teal, rose, blue][state.coat];
+  }
   let rounded = (p, c, x, y, z, w, h, d) =>
     box(p, c, x, y, z, w, h, d, min(w, h, d) * 0.36, "felt");
   // sculpted cheeks, fringe and ears
@@ -121,7 +135,7 @@ function citizen(p, id, player = false) {
   if (["cap", "beret"].includes(hat)) {
     let a = group(head, 0, 0.292, -0.035);
     a.rotation.z = hat === "cap" ? 0 : -0.112;
-    let c = hat === "cap" ? coat : 0x296f6e;
+    let c = customHatCol ?? (hat === "cap" ? coat : 0x296f6e);
     ball(a, c, 0, 0, 0, 0.779, 0.31, 0.724, "felt");
     ball(a, color(c, 0.79), 0, -0.055, 0.02, 0.76, 0.141, 0.733, "felt");
     if (hat === "cap") ball(a, c, 0, -0.06, 0.302, 0.616, 0.078, 0.42);
@@ -129,6 +143,32 @@ function citizen(p, id, player = false) {
     ball(a, yolk, 0.158, 0.035, 0.314, 0.121, 0.115, 0.06);
     ball(a, 0x88be65, 0.191, 0.094, 0.294, 0.097, 0.048, 0.055).rotation.z =
       0.45;
+  } else if (hat === "straw") {
+    let a = group(head, 0, 0.27, -0.02);
+    cyl(a, 0xf2d18c, 0, -0.02, 0, 1.18, 0.06, 1, "felt");
+    cyl(a, 0xf2d18c, 0, 0.13, 0, 0.7, 0.26, 0.88, "felt");
+    cyl(a, customHatCol ?? red, 0, 0.035, 0, 0.73, 0.08, 1, "felt");
+  } else if (hat === "yuzu") {
+    let a = group(head, 0, 0.3, -0.02);
+    ball(a, customHatCol ?? yolk, 0, 0.02, 0, 0.8, 0.38, 0.76, "felt");
+    cyl(a, bark, 0, 0.23, 0, 0.05, 0.1);
+    ball(a, leaf, 0.12, 0.25, 0.04, 0.2, 0.08, 0.12).rotation.z = 0.4;
+  } else if (hat === "bunny") {
+    let a = group(head, 0, 0.29, 0);
+    ring(a, customHatCol ?? rose, 0, -0.02, 0, 0.34, 0.04);
+    for (let s of [-1, 1]) {
+      let ear = group(a, s * 0.16, 0.2, -0.02);
+      ear.rotation.z = -s * 0.18;
+      ball(ear, customHatCol ?? milk, 0, 0.12, 0, 0.14, 0.42, 0.1);
+      ball(ear, rose, 0, 0.11, 0.03, 0.075, 0.3, 0.05);
+    }
+  } else if (hat === "crown") {
+    let a = group(head, 0, 0.33, 0.02);
+    cyl(a, customHatCol ?? 0xf4c44e, 0, 0.04, 0, 0.34, 0.16, 1.15);
+    for (let k = 0; k < 5; k++) {
+      let ang = (k / 5) * TAU;
+      ball(a, k % 2 ? rose : sea, cos(ang) * 0.15, 0.14, sin(ang) * 0.15, 0.06);
+    }
   }
   for (let s of [-1, 1]) {
     ball(head, skin, 0.308 * s, -0.026, -0.008, 0.104, 0.153, 0.1);
@@ -190,7 +230,23 @@ function citizen(p, id, player = false) {
   ball(body, light, 0, 0.463, 0.019, 0.355, 0.099, 0.331);
   cyl(body, skin, 0, 0.521, 0.013, 0.174, 0.152);
   rounded(body, tr, 0, 0.019, 0, 0.408, 0.161, 0.306);
-  if (["apron", "bun"].includes(hat)) {
+  if (player && customStyle === 1) {
+    // 暖棉连帽卫衣：袋鼠前兜 + 白色抽绳 + 背后兜帽
+    rounded(body, color(coat, 0.85), 0, 0.15, 0.185, 0.3, 0.14, 0.06);
+    for (let s of [-1, 1]) cyl(body, milk, s * 0.055, 0.34, 0.185, 0.018, 0.18);
+    ball(body, color(coat, 0.9), 0, 0.46, -0.14, 0.34, 0.2, 0.22, "felt");
+  } else if (player && customStyle === 2) {
+    // 海军水手领：奶油大翻领 + 红领结
+    box(body, milk, 0, 0.44, -0.06, 0.46, 0.12, 0.36, 0.04, "felt");
+    box(body, red, 0, 0.35, 0.185, 0.14, 0.12, 0.05, 0.02);
+  } else if (player && customStyle === 3) {
+    // 复古撞色背带装
+    rounded(body, tr, 0, 0.18, 0.165, 0.34, 0.28, 0.055);
+    for (let s of [-1, 1]) {
+      rounded(body, tr, s * 0.13, 0.36, 0.145, 0.055, 0.22, 0.065);
+      ball(body, yolk, s * 0.13, 0.28, 0.195, 0.032);
+    }
+  } else if (["apron", "bun"].includes(hat)) {
     rounded(body, linen, 0, 0.205, 0.171, 0.331, 0.419, 0.053);
     rounded(body, wood, 0, 0.128, 0.205, 0.226, 0.138, 0.044);
     for (let s of [-1, 1])
@@ -201,7 +257,7 @@ function citizen(p, id, player = false) {
     if (id === 3) rounded(body, rust, 0, 0.31, 0.191, 0.053, 0.253, 0.03);
   }
   if (player || id === 8) {
-    let pack = id === 8 ? blue : 0xab542e;
+    let pack = customBagCol ?? (id === 8 ? blue : 0xab542e);
     rounded(body, pack, 0, 0.255, -0.206, 0.413, 0.432, 0.241);
     rounded(body, oak, 0, 0.164, -0.339, 0.346, 0.182, 0.097);
     rounded(body, 0xfbd284, 0, 0.355, -0.326, 0.354, 0.09, 0.057);

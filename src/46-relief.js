@@ -32,6 +32,7 @@ function groundY(x, z) {
   );
 }
 function footY(x, z) {
+  if (typeof state !== "undefined" && state?.inAqua) return 0;
   if (typeof state !== "undefined" && state?.inPark && typeof oasisFootY === "function")
     return oasisFootY(x, z);
   return (

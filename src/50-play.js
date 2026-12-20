@@ -3,6 +3,7 @@ cultures();
 districts();
 animalPark();
 if (typeof initLiving === "function") initLiving();
+if (typeof initAquariumWorld === "function") initAquariumWorld();
 interiors();
 infra();
 routes();
@@ -42,6 +43,7 @@ const def = () => ({
   aquarium: ["yuzucarp", "silverfish", "clownfish"],
   caught: {},
   lanterns: 0,
+  outfit: { custom: false },
   rain: false,
   item: {},
   wallet: residents.map((a) => a.versions[0].balance),
@@ -51,6 +53,7 @@ const def = () => ({
   facing: 2.68,
   inRoom: false,
   inPark: false,
+  inAqua: false,
 });
 let state = def(),
   auto = false,
@@ -97,9 +100,22 @@ function readSave(raw) {
         (f.extra === undefined || (Array.isArray(f.extra) && f.extra.length <= 8 &&
           f.extra.every(a => record(a) && typeof a.id === "string" && point(a) && Number.isInteger(a.r) && a.r >= 0 && a.r <= 3))) &&
         (!f.guest || (point(f.guest) && indexOfList(residents, f.guest.id))))) throw Error("无效的生活记录");
-  for (const k of ["camLock", "miniMap", "miniZoom", "comfort", "inPark"])
+  for (const k of ["camLock", "miniMap", "miniZoom", "comfort", "inPark", "inAqua"])
     if (typeof out[k] !== "boolean") out[k] = defaults[k];
   if (out.inPark && (out.inRoom || out.layer)) out.inPark = false;
+  if (out.inAqua && (out.inRoom || out.layer || out.inPark)) out.inAqua = false;
+  out.outfit = record(v.outfit) && typeof v.outfit.custom === "boolean"
+    ? {
+        custom: v.outfit.custom,
+        hat: typeof v.outfit.hat === "string" ? v.outfit.hat : "none",
+        hatCol: Number.isInteger(v.outfit.hatCol) ? v.outfit.hatCol : 0xf0a63a,
+        topCol: Number.isInteger(v.outfit.topCol) ? v.outfit.topCol : 0x317f7c,
+        pantsCol: Number.isInteger(v.outfit.pantsCol) ? v.outfit.pantsCol : 0x353b45,
+        hairCol: Number.isInteger(v.outfit.hairCol) ? v.outfit.hairCol : 0x6c4a38,
+        bagCol: Number.isInteger(v.outfit.bagCol) ? v.outfit.bagCol : 0xd96b43,
+        style: [0, 1, 2, 3].includes(v.outfit.style) ? v.outfit.style : 0,
+      }
+    : { custom: false };
   out.fauna = record(v.fauna)
     ? Object.fromEntries(Object.entries(v.fauna).filter(([k, n]) => typeof k === "string" && Number.isSafeInteger(n) && n >= 0))
     : {};
@@ -219,12 +235,13 @@ function choose(id) {
 }
 function space() {
   layers.forEach(
-    (o, i) => (o.visible = !state.inRoom && !state.inPark && (slice || state.layer === i)),
+    (o, i) => (o.visible = !state.inRoom && !state.inPark && !state.inAqua && (slice || state.layer === i)),
   );
-  sections.visible = slice && !state.inPark;
-  r.clippingPlanes = slice && !state.inPark ? [new T.Plane(new V(0, 0, -1), 48)] : [];
+  sections.visible = slice && !state.inPark && !state.inAqua;
+  r.clippingPlanes = slice && !state.inPark && !state.inAqua ? [new T.Plane(new V(0, 0, -1), 48)] : [];
   inside.visible = state.inRoom;
   if (typeof oasisRoot !== "undefined" && oasisRoot) oasisRoot.visible = !!state.inPark;
+  if (typeof aquaRoot !== "undefined" && aquaRoot) aquaRoot.visible = !!state.inAqua;
   showHome();
   dirty = true;
 }
@@ -242,6 +259,7 @@ choose(state.id);
 space();
 function valid(x, z, rad = 0.277, yard = false) {
   if (!yard && state.inPark && typeof oasisValid === "function") return oasisValid(x, z, rad);
+  if (!yard && state.inAqua && typeof aquaValid === "function") return aquaValid(x, z, rad);
   if (!yard && climb(x, z, rad)) return true;
   if (!yard && state.upper && abs(state.x) < 12) return false;
   if (!yard && !state.inRoom && state.layer) return underground(x, z, rad);
@@ -371,10 +389,16 @@ function bikePoint() {
   return a.sort((a, b) => distance(a) - distance(b))[0];
 }
 function canBorrow() {
-  return !state.inRoom && !state.inPark && state.layer === 0 && !state.upper && !aboard && !ride && !seat &&
+  return !state.inRoom && !state.inPark && !state.inAqua && state.layer === 0 && !state.upper && !aboard && !ride && !seat &&
     distance(bikePoint()) < 2.322;
 }
 function options() {
+  if (state.inAqua) {
+    if (seat) return [{ k: "E", name: "起身", fn: rise }];
+    const spot = (typeof aquaOptions === "function" ? aquaOptions() : [])
+      .sort((a, b) => distance(a) - distance(b))[0];
+    return spot ? [{ ...spot, k: "E" }] : [];
+  }
   if (state.inPark) {
     if (seat) return [{ k: "E", name: "起身", fn: rise }];
     const spot = [
@@ -614,7 +638,7 @@ function step(dt) {
   at(hero, state.x, h + jump, state.z);
   hero.rotation.y = state.facing;
   hero.act(elapsed, d, dt, mode);
-  if (!state.inRoom && !state.inPark) {
+  if (!state.inRoom && !state.inPark && !state.inAqua) {
     bike.visible = true;
     let a = ride ? state : state.bike || rack;
     at(bike, a.x, ride ? h : 0.08 + archY(a.x, a.z), a.z);
@@ -627,19 +651,20 @@ function step(dt) {
   }
 }
 function world(dt) {
-  if (!state.inPark) {
+  const inWorld = !state.inPark && !state.inAqua;
+  if (inWorld) {
     transit(dt);
     incidents();stage5();
     swoop();
     roomThings();visitor5();
   }
   const t = elapsed;
-  if (!state.inPark) {
+  if (inWorld) {
     hearts5();life(dt);textureSound5();
   }
   sounds();
   neighbourhoodSound();
-  if (!state.inPark) {
+  if (inWorld) {
     if (!state.item.摸猫 || state.item.摸猫 < 2) at(kitty, -147, 0.08, -19.89);
     kitty.tick(t * (kitty.happy > t ? 3 : 1));
     kitty.rotation.y = 2;
@@ -647,16 +672,17 @@ function world(dt) {
     other.tick(t);
   }
   tickPark(dt);
-  if (typeof tickLiving === "function" && !state.inPark) tickLiving(dt);
+  if (typeof tickAquariumWorld === "function") tickAquariumWorld(dt);
+  if (typeof tickLiving === "function" && inWorld) tickLiving(dt);
   if (typeof tickCozy === "function") tickCozy(dt);
-  if (!state.inPark) {
+  if (inWorld) {
     gate.visible = !(state.mask & 1);
     passage.visible = !gate.visible;
     link.visible = !!(state.mask & 2);
     let site = front.get("studio");
     site.empty.visible = !(state.mask & 4);
   }
-  if (!state.inRoom && !state.inPark && !state.layer && !aboard && !vista) {
+  if (!state.inRoom && inWorld && !state.layer && !aboard && !vista) {
     let j = zone(),
       p = A.places[j];
     if (

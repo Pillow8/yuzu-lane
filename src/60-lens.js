@@ -52,11 +52,15 @@ function sunlight() {
     ? 0.0021
     : room
       ? 0.022
-      : vista || lens?.eye[1] > 20
-        ? 0.00055
-        : activeCamera().mode === 1
-          ? 0.006
-          : 0.012;
+      : state.inAqua
+        ? 0.0085
+        : state.inPark
+          ? 0.0042
+          : vista || lens?.eye[1] > 20
+            ? 0.00055
+            : activeCamera().mode === 1
+              ? 0.006
+              : 0.012;
 
   shadowCard.visible = false;
   for (let a of glints) a.material.opacity = glowU.value * 0.86;
@@ -65,12 +69,20 @@ function sunlight() {
     .set(room ? 0xf3d7b0 : rain ? 0xb3cbd0 : 0xbadad6)
     .lerp(color(0xf7b795), gold * 0.61)
     .lerp(color(0x2b426c), 1 - day);
-  if (state.layer || slice) {
+  if (state.inAqua) {
+    scene.background.set(0x0b233a);
+    sun.color.set(0x9be5ff);
+    sun.intensity = 1.65;
+    hemi.color.set(0x5ec7e8);
+    hemi.groundColor.set(0x0f2d47);
+    hemi.intensity = 1.75;
+    fill.intensity = 0.55;
+  } else if (state.layer || slice) {
     scene.background.set(0x354959);
     hemi.intensity = 1.89;
     sun.intensity = slice ? 1.72 : 0.91;
   }
-  if(!room&&!state.layer&&!slice){
+  if(!room&&!state.layer&&!slice&&!state.inAqua){
  let dim=state.weather===3?.37:state.weather===4?.54:state.weather===1?.24:0
  scene.background.lerp(color(0xb1bdc4),dim)
  sun.intensity*=1-dim;hemi.intensity*=.97+dim*.17
@@ -102,10 +114,10 @@ function sunlight() {
     sun.position.z += Z;
     sun.target.position.set(
       X,
-      room ? 0 : state.layer ? levels[state.layer] : state.inPark ? oasisFootY(X, Z) : terrain(X, Z),
+      room || state.inAqua ? 0 : state.layer ? levels[state.layer] : state.inPark ? oasisFootY(X, Z) : terrain(X, Z),
       Z,
     );
-    let range = room ? 6.4 : state.inPark ? 48 : 36;
+    let range = room ? 6.4 : state.inPark || state.inAqua ? 48 : 36;
     Object.assign(sun.shadow.camera, {
       left: -range,
       right: range,
@@ -174,7 +186,7 @@ function frame(dt = 0) {
     d *= 1 + portrait * (room ? 0.035 : [0.09, 0.04, 0.12][mode]);
   }
   if (vista) {
-    d = state.inPark ? max(310, 380 / cam.aspect) : max(646, 826 / cam.aspect);
+    d = state.inAqua ? max(165, 200 / cam.aspect) : state.inPark ? max(310, 380 / cam.aspect) : max(646, 826 / cam.aspect);
     fov = 34;
     a = state.orbit ?? 0.21;
     b = 0.821;
@@ -237,7 +249,7 @@ function frame(dt = 0) {
   const follow = !first && !aboard && !lens && !vista && !slice;
   const previous = dt > 0 && follow && framing?.mode === mode ? framing : null;
   const limit = { distance: d, tilt: -Infinity };
-  const wallsNear = follow && !room && !state.layer && !state.inPark && mode === 0;
+  const wallsNear = follow && !room && !state.layer && !state.inPark && !state.inAqua && mode === 0;
   if (wallsNear) wallLimit(x, z, a, limit);
   if (previous) {
     const rate = state.comfort ? 11 : 16;

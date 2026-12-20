@@ -66,7 +66,8 @@ const onlineUrl = pathToFileURL(path.resolve("online/index.html")).href;
 
     // 3. 白沙水族馆：露天中庭 3 大活体展缸观赏
     await teleport({ x: 4.5, z: 59.5, yaw: 0, tilt: 0.34, zoom: 11.8, time: 14, weather: 0, rain: false, inRoom: false, layer: 0 });
-    assert((await p.locator("#miniInfo").textContent()).includes("白沙水族馆"), "小地图应显示白沙水族馆");
+    const aqInfo = await p.locator("#miniInfo").textContent();
+    assert(aqInfo.includes("海底世界") || aqInfo.includes("水族馆"), "小地图应显示白沙海底世界/水族馆");
     await p.screenshot({ path: path.join(R, "03-aquarium-hall.png") });
 
     // 4. 白沙亲水垂钓栈桥：抛竿 -> 等咬钩 -> 提竿钓起 -> 收进背包或捐赠

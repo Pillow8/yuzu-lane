@@ -127,7 +127,7 @@ function stage5(){
  let s=i%2?1:-1,u=(elapsed*(i===6?4.3:5.3)+i*56)%406-203
  // Quay and northern road are separated from tram and bus service.
  let x=s*u,z=(i<4?-82:140)+s*2.04+sinuous(x,i<4?-82:140)
- p.visible=!state.inRoom&&!state.layer&&(i%3===0||(t>6&&t<22))&&hypot(x-loc.x,z-loc.z)<94&&hypot(x-state.x,z-state.z)>2.23
+ p.visible=!state.inRoom&&!state.inPark&&!state.inAqua&&!state.layer&&abs(x)<194.2&&(i%3===0||(t>6&&t<22))&&hypot(x-loc.x,z-loc.z)<94&&hypot(x-state.x,z-state.z)>2.23
  if(p.visible){at(p,x,terrain(x,z)+.046,z);p.rotation.y=s===1?0:P}
  }
  for(let [i,q] of flocks5.entries()){

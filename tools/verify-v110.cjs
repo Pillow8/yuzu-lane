@@ -431,20 +431,23 @@ async function desktop(p) {
   await p.keyboard.press("h");
   assert.equal(await p.evaluate(() => canvasHits), 0);
   await p.keyboard.press("k");
-  const drag = async () => {
-    const a = await p.evaluate(() => lane.state.yaw);
+  const drag = async (dx = 130, dy = 0) => {
+    const a = await p.evaluate(() => [lane.state.yaw, lane.state.tilt]);
     await p.mouse.move(610, 360);
     await p.mouse.down();
-    await p.mouse.move(740, 360, { steps: 4 });
+    await p.mouse.move(610 + dx, 360 + dy, { steps: 4 });
     await p.mouse.up();
-    return Math.abs((await p.evaluate(() => lane.state.yaw)) - a);
+    const b = await p.evaluate(() => [lane.state.yaw, lane.state.tilt]);
+    return { dyaw: Math.abs(b[0] - a[0]), dtilt: Math.abs(b[1] - a[1]) };
   };
-  assert.equal(await drag(), 0);
+  // 锁视角时：允许左右自由摇头转向，锁定上下俯仰不晃动
+  const locked = await drag(130, 90);
+  assert(locked.dyaw > 0.05 && locked.dtilt === 0);
   const zoomBefore = await p.evaluate(() => lane.state.zoom);
   await p.mouse.wheel(0, 100);
   await p.waitForFunction((n) => lane.state.zoom > n, zoomBefore);
   await p.evaluate(() => probe.view(3));
-  assert((await drag()) > 0.05);
+  assert((await drag(130, 60)).dtilt > 0.05);
   console.log("PASS lock drag, first-person look, minimap clicks, H");
 }
 function layout() {
