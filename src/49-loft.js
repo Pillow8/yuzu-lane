@@ -2,7 +2,7 @@
 const occupiers5=[1,9,8,3,-1,0,2,-1,3,4,5,6,7], furnishings5=['柚木矮凳','条纹灯几','薄荷盆架','信笺小柜']
 const scraps5=['套色试样','复诊 · 周三','送货顺序','海边录音','','夜班暗房','柚子酱配方','新家钥匙','潮汐手记','第一炉','今天轮我洗碗','图书归还日','交接本']
 const mood5=[teal,rose,green,blue,rust,0x637893,0xdf9344,mint,0x576659,0xa36748,0xe19b70,0x538582,0x41617d]
-function pad5(k){return state.flat5[k]??={wall:0,floor:0,stuff:[null,null,null,null]}}
+function pad5(k){const f=(state.flat5[k]??={wall:0,floor:0,stuff:[null,null,null,null],extra:[]});if(!Array.isArray(f.extra))f.extra=[];return f}
 function model5(p,i){
  let c=[rust,yolk,green,blue][i]
  for(let j of [-1,1])for(let n of [-1,1])cyl(p,wood,.206*j,.197,.168*n,.072,.39,.87)
@@ -115,22 +115,84 @@ function dress5(k){
  let a=cfg.stuff[i];p.visible=!!a
  if(a){at(p,a.x,.085,a.z);p.rotation.y=a.r*P/2}
  })
+ if(typeof buildFurnMesh==='function'){
+ const sig=JSON.stringify(cfg.extra||[])
+ if(room.extraSig5!==sig){
+ room.extraSig5=sig
+ if(room.extraGroup5)room.extraGroup5.removeFromParent()
+ room.extraGroup5=group(o)
+ for(const item of (cfg.extra||[])){
+ const g=group(room.extraGroup5,item.x,.085,item.z,item.r*P/2)
+ buildFurnMesh(g,item.id)
+ }
+ kiln(room.extraGroup5)
+ }
+ }
 }
-function overlaps5(k,x,z,rad,exclude=-1){
+function overlaps5(k,x,z,rad,exclude=-1,excludeExtra=-1){
  let cfg=state.flat5[k]
  if(!cfg)return false
- return cfg.stuff.some((a,i)=>i!==exclude&&a&&abs(x-a.x)<.303+rad&&abs(z-a.z)<.303+rad)||!!(cfg.guest&&hypot(x-cfg.guest.x,z-cfg.guest.z)<rad+.26)
+ const hitStuff=cfg.stuff.some((a,i)=>i!==exclude&&a&&abs(x-a.x)<.303+rad&&abs(z-a.z)<.303+rad)
+ const hitExtra=(cfg.extra||[]).some((a,i)=>{
+ if(i===excludeExtra||!a)return false
+ if(typeof furnInfo==='function'&&furnInfo(a.id)?.flat)return false
+ return abs(x-a.x)<.31+rad&&abs(z-a.z)<.31+rad
+ })
+ return hitStuff||hitExtra||!!(cfg.guest&&hypot(x-cfg.guest.x,z-cfg.guest.z)<rad+.26)
 }
-function spots5(k,i){
+function spots5(k,i,excludeExtra=-1,ignoreBlocks=false){
  let [,,,w,d]=homes[k],out=[]
  for(let j=-Math.floor(d/.4);j<=Math.floor(d/.4);j++)
  for(let n=-Math.floor(w/.4);n<=Math.floor(w/.4);n++){
  let x=n*.4,z=j*.4
- if(abs(x)>w-.4||abs(z)>d-.4||abs(x)<.72&&z>d-1.66||hypot(state.x-x,state.z-z)<.82||overlaps5(k,x,z,.36,i))continue
+ if(abs(x)>w-.4||abs(z)>d-.4||abs(x)<.72&&z>d-1.66||hypot(state.x-x,state.z-z)<.82)continue
+ if(!ignoreBlocks&&overlaps5(k,x,z,.36,i,excludeExtra))continue
  if(rooms[k].blocks.some(([a,b,c,e])=>x>a-.34&&x<c+.34&&z>b-.34&&z<e+.34))continue
  out.push({x,z,r:0})
  }
  return out
+}
+function moveExtra5(fid,idx=-1){
+ let k=state.roomId,c=pad5(k),[,,,w,d]=homes[k]
+ const info=furnInfo(fid)
+ if(!info)return loft5()
+ const cur=idx>=0?c.extra[idx]:null
+ const spots=spots5(k,-1,idx,!!info.flat)
+ let map='<svg style="display:block;width:100%;height:38vh" viewBox="'+[-w,-d,w*2,d*2].join(' ')+'"><rect x="'+(-w)+'" y="'+(-d)+'" width="'+(2*w)+'" height="'+(2*d)+'" fill="#ddbb8d"/>'
+ for(let [x,z,u,v] of rooms[k].blocks)map+='<rect fill="#926556" x="'+x+'" y="'+z+'" width="'+(u-x)+'" height="'+(v-z)+'"/>'
+ for(let e of c.stuff)if(e)map+='<circle cx="'+e.x+'" cy="'+e.z+'" r=".29" fill="#446857"/>'
+ c.extra.forEach((e,j)=>{map+='<circle cx="'+e.x+'" cy="'+e.z+'" r=".29" fill="'+(j===idx?'#b65232':'#2e6a7c')+'"/>'})
+ map+='<circle cx="'+state.x+'" cy="'+state.z+'" r=".23" fill="#ffe393"/>'
+ spots.forEach(({x,z},n)=>map+='<circle data-spot="'+n+'" style="cursor:pointer" fill="#fffae2" cx="'+x+'" cy="'+z+'" r=".156"/>')
+ panel(info.name,'下方是门。黄色是你，白点可放置，红色为当前物件，青色为商店家具。'+map+'</svg>',[
+ ...(cur?[['旋转 90°',()=>{cur.r=(cur.r+1)%4;dress5(k);save();moveExtra5(fid,idx)}],['收进仓库',()=>{c.extra.splice(idx,1);dress5(k);save();extraFurnMenu()}]]:[]),
+ ['返回家具仓库',extraFurnMenu]])
+ paper.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{
+ const pos={id:fid,...spots[b.dataset.spot],r:cur?.r||0}
+ if(idx>=0)c.extra[idx]=pos
+ else if(c.extra.length<8)c.extra.push(pos)
+ dress5(k);exit();save();tell('已摆好「'+info.name+'」')
+ })
+}
+function extraFurnMenu(){
+ let k=state.roomId,c=pad5(k)
+ const owned=state.ownedFurn||[]
+ if(!owned.length){
+ return panel('商店家具仓库','还没有从「拾木旧物家具行」买过新家具。去白沙河北岸西段挑几件吧！',[
+ ['带路去拾木旧物家具行',()=>{exit();pin('拾木旧物家具行',FURN_SHOP_X,FURN_SHOP_Z+4.6,true)}],
+ ['返回安顿菜单',loft5],
+ ])
+ }
+ const opts=owned.map(fid=>{
+ const info=furnInfo(fid)
+ const idx=c.extra.findIndex(x=>x.id===fid)
+ return [(idx>=0?'✓ 挪动/转向 ':'+ 摆放 ')+(info?.name||fid),()=>{
+ if(idx<0&&c.extra.length>=8)return tell('本间屋子商店家具已摆满 8 件（总计 12 件），先收起一件再摆吧！')
+ moveExtra5(fid,idx)
+ }]
+ })
+ opts.push(['返回安顿菜单',loft5])
+ panel(`商店家具 · 本屋已摆 ${c.extra.length} / 8 件`,`本屋共可摆放 4 件基础家具 + 8 件商店家具（总计 12 件）。点选即可在平面图上放置或旋转。`,opts)
 }
 function move5(i){
  let k=state.roomId,c=pad5(k),[,,,w,d]=homes[k],a=c.stuff[i],spots=spots5(k,i)
@@ -165,8 +227,9 @@ function loft5(){
  if(!canDecorate())return panel(homes[k][0],scraps5[k]+' · 拜访时请保留原样。')
  if(seat)rise()
  let c=pad5(k)
- panel('安顿下来','每一件都可以挪动、转向或收起。更换墙裙时保留原有窗框。',[
+ panel('安顿下来',`本屋可摆 4 件基础家具 + 8 件「拾木家具行」添置家具（共 12 件）。更换墙裙保留原有窗框。`,[
  ...furnishings5.map((n,i)=>[(c.stuff[i]?'挪动 ':'摆放 ')+n,()=>move5(i)]),
+ [`🪑 商店家具（已摆 ${c.extra.length}/8 · 库存 ${(state.ownedFurn||[]).length}）`,extraFurnMenu],
  ['更换墙裙',()=>{c.wall=(c.wall+1)%4;dress5(k)}],['更换地板',()=>{c.floor=(c.floor+1)%4;dress5(k)}],
  ['煮柚子茶',()=>{if(!state.item.柚子)return tell('需要一颗柚子。');mark('柚子',-1);mark('柚子茶');tickClock(.25);pose('sip');tell('留了一杯茶。')}],
  ['读一会儿',()=>{let book=['旧画报','两岸之间'].find(n=>state.item[n]);if(!book)return tell('带一本馆藏或旧画报回来吧。');tickClock(.25);pose('read',8);tell(book+' · '+bios[state.id][7],7)}],

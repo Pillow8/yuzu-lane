@@ -182,6 +182,9 @@ const miniLandmarks = [
   ["咖啡", ...(homeCoord("南风咖啡") || [-130, -25]), "#2f7872"],
   ["M1地铁", 26.5, 32, "#913a66"],
   ["白沙渡", 19, 70, "#3a6ea5"],
+  ["水族馆", AQUA_X, AQUA_Z - 1, "#2587a3"],
+  ["垂钓台", PIER_FISH_X, PIER_FISH_Z + 1.5, "#37729c"],
+  ["家具行", FURN_SHOP_X, FURN_SHOP_Z, "#b9733a"],
 ];
 const miniLandmarksSvg = miniLandmarks
   .map(
@@ -258,7 +261,11 @@ function updateMini() {
   const g = state.goal;
   const inSouth = x >= 29 && x <= 75 && z >= 5 && z <= 37;
   const inNorth = x >= 29 && x <= 75 && z >= -31 && z <= -9;
-  const infoText = (inSouth ? "柚灯动物园 · 南园" : inNorth ? "柚灯动物园 · 北园" : zones[zone(x, z)]) +
+  const inAqua = x >= AQUA_X - 9.5 && x <= AQUA_X + 9.5 && z >= AQUA_Z - 5.5 && z <= AQUA_Z + 6.5;
+  const inPier = x >= PIER_LANTERN_X - 4.5 && x <= PIER_FISH_X + 5.5 && z > 63.2 && z <= 70;
+  const inFurn = x >= FURN_SHOP_X - 8 && x <= FURN_SHOP_X + 8 && z >= FURN_SHOP_Z - 5 && z <= FURN_SHOP_Z + 7.5;
+  const spotName = inSouth ? "柚灯动物园 · 南园" : inNorth ? "柚灯动物园 · 北园" : inAqua ? "白沙水族馆" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
+  const infoText = spotName +
     (g ? ` → ${g.name} ${Math.round(hypot(g.x - x, g.z - z))}m` : "");
   if (miniInfo.textContent !== infoText) miniInfo.textContent = infoText;
   const marker = $("miniGoal");
@@ -358,6 +365,13 @@ function guide() {
       route("🇦🇶 摇摇晃晃（冰岩企鹅）", ...faunaPosition("penguins")) +
       '<button id="openFauna">📖 打开全部 18 种生物手账</button>' +
       "</div>" +
+      '<h3>🏛 亲水水族 · 垂钓河灯 · 旧物家具</h3><div class="tiles">' +
+      route("🏛 白沙水族馆（活体 3 大展缸）", AQUA_X - 3.4, AQUA_Z + 4.8) +
+      route("🎣 白沙亲水垂钓栈桥", PIER_FISH_X, PIER_FISH_Z) +
+      route("🏮 放柚子河灯木台", PIER_LANTERN_X, PIER_LANTERN_Z) +
+      route("🪑 拾木旧物家具行（16 款家具）", FURN_SHOP_X, FURN_SHOP_Z + 4.6) +
+      '<button id="openAqua">🐟 查看白沙水族图鉴</button>' +
+      "</div>" +
       "<details><summary>街坊小事 · " +
       Object.keys(state.visitedStalls).length +
       ' / 23</summary><div class="tiles">' +
@@ -405,6 +419,7 @@ function guide() {
   );
   paper.scrollTop = 0;
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
+  if ($("openAqua")) $("openAqua").onclick = aquaBook;
   paper.querySelectorAll("[data-tour]").forEach(
     (el) =>
       (el.onclick = () => {
@@ -530,4 +545,5 @@ function survey(i) {
     .forEach((a) => (a.onclick = () => survey(+a.dataset.place)));
   paper.scrollTop = 0;
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
+  if ($("openAqua")) $("openAqua").onclick = aquaBook;
 }

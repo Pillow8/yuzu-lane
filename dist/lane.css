@@ -470,5 +470,6 @@ dialog h3{color:#985238}
 #hudRestore:hover { opacity: 1; background: #214b43e6; }
 dialog::-webkit-scrollbar { width: 6px; }
 dialog::-webkit-scrollbar-thumb { background: #cfb89288; border-radius: 6px; }
+button:focus-visible, a:focus-visible { outline: 2px solid #d48a34; outline-offset: 2px; }
 @keyframes cozyFade { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 #prompt:not([hidden]), #toast:not([hidden]) { animation: cozyFade 0.16s ease-out; }

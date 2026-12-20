@@ -2,6 +2,7 @@ paving();
 cultures();
 districts();
 animalPark();
+if (typeof initLiving === "function") initLiving();
 interiors();
 infra();
 routes();
@@ -37,6 +38,10 @@ const def = () => ({
   wish: "",
   wishDay: 0,
   lastNoteDay: 0,
+  ownedFurn: [],
+  aquarium: ["yuzucarp", "silverfish", "clownfish"],
+  caught: {},
+  lanterns: 0,
   rain: false,
   item: {},
   wallet: residents.map((a) => a.versions[0].balance),
@@ -88,6 +93,8 @@ function readSave(raw) {
       !Object.entries(out.flat5).every(([k, f]) => indexOfList(homes, +k) && record(f) &&
         Array.isArray(f.stuff) && f.stuff.length === 4 &&
         f.stuff.every(a => a === null || (point(a) && Number.isInteger(a.r))) &&
+        (f.extra === undefined || (Array.isArray(f.extra) && f.extra.length <= 8 &&
+          f.extra.every(a => record(a) && typeof a.id === "string" && point(a) && Number.isInteger(a.r) && a.r >= 0 && a.r <= 3))) &&
         (!f.guest || (point(f.guest) && indexOfList(residents, f.guest.id))))) throw Error("无效的生活记录");
   for (const k of ["camLock", "miniMap", "miniZoom", "comfort"])
     if (typeof out[k] !== "boolean") out[k] = defaults[k];
@@ -98,6 +105,12 @@ function readSave(raw) {
   out.wish = typeof v.wish === "string" ? v.wish.slice(0, 60) : "";
   out.wishDay = Number.isSafeInteger(v.wishDay) && v.wishDay >= 0 ? v.wishDay : 0;
   out.lastNoteDay = Number.isSafeInteger(v.lastNoteDay) && v.lastNoteDay >= 0 ? v.lastNoteDay : 0;
+  out.ownedFurn = Array.isArray(v.ownedFurn) ? [...new Set(v.ownedFurn.filter((id) => typeof id === "string"))] : [];
+  out.aquarium = Array.isArray(v.aquarium) ? [...new Set(v.aquarium.filter((id) => typeof id === "string"))] : defaults.aquarium;
+  out.caught = record(v.caught)
+    ? Object.fromEntries(Object.entries(v.caught).filter(([k, n]) => typeof k === "string" && Number.isSafeInteger(n) && n >= 0))
+    : {};
+  out.lanterns = Number.isSafeInteger(v.lanterns) && v.lanterns >= 0 ? v.lanterns : 0;
   for (const k of ["camOutdoor", "camIndoor"])
     out[k] = record(v[k]) ? cameraFields(v[k], out) : null;
   if (!Number.isFinite(out.facing)) out.facing = defaults.facing;
@@ -613,6 +626,7 @@ function world(dt) {
   at(other, 40 + 0.8 * sin(t), 0.09, 103);
   other.tick(t);
   tickPark(dt);
+  if (typeof tickLiving === "function") tickLiving(dt);
   if (typeof tickCozy === "function") tickCozy(dt);
   gate.visible = !(state.mask & 1);
   passage.visible = !gate.visible;

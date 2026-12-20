@@ -681,10 +681,15 @@ function faunaBook() {
       },
     ];
   });
+  const aqCount = (state.aquarium || []).length;
+  const aqTotal = typeof AQUA_META !== "undefined" ? AQUA_META.length : 10;
   panel(
-    `柚灯生物手账 · ${found} / ${faunaMeta.length}`,
-    "涵盖南北双园 6 大地域微生态与井巷萌宠。集齐 8 种获「萌宠知音徽章」，集齐全部获「全生态探险家」！",
-    rows,
+    `柚灯生物手账 · 陆地 ${found}/${faunaMeta.length} · 水族 ${aqCount}/${aqTotal}`,
+    "涵盖南北双园 6 大地域微生态、井巷萌宠与白沙水族馆。集齐 8 种获「萌宠知音徽章」，集齐全部获「全生态探险家」！",
+    [
+      ...(typeof aquaBook === "function" ? [[`🐟 切换查看白沙水族图鉴（馆藏 ${aqCount} / ${aqTotal}）`, aquaBook]] : []),
+      ...rows,
+    ],
   );
 }
 

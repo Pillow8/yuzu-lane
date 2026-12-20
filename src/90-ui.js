@@ -218,11 +218,12 @@ function menu() {
       row(["低", "中", "高"], "q", null, state.quality) +
       "<br>" +
       row(["节能 30 FPS", "流畅 60 FPS"], "fps", null, state.eco ? 0 : 1) +
-      '<h3>从哪儿开始</h3><p>已结识动物 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + ' · 偶遇小柚子精灵 ' + (state.sprites || []).length + ' / 12。去中央动物园找踩踩背和猪皮玩，坐长椅静默 8 秒进入发呆模式！</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
+      '<h3>从哪儿开始</h3><p>陆地伙伴 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + ' · 水族馆藏 ' + (state.aquarium || []).length + ' / 10 · 收藏家具 ' + (state.ownedFurn || []).length + ' / 16 · 小柚子精灵 ' + (state.sprites || []).length + ' / 12。</p><div class="row"><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="aquaBtn">🐟 水族图鉴</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
   );
   $("slots5").onclick = slots5;
   $("nav").onclick = guide;
   $("fauna").onclick = faunaBook;
+  if ($("aquaBtn")) $("aquaBtn").onclick = aquaBook;
   $("research").onclick = () => survey(zone());
   $("audio").onclick = audioMenu;
   $("return").onclick = () => {
