@@ -35,7 +35,7 @@ const playUrl = pathToFileURL(path.resolve("Play.html")).href;
     await p.keyboard.press("KeyN");
     await p.waitForTimeout(250);
     const atlasText = await p.locator("dialog svg.atlas").textContent();
-    assert(atlasText.includes("白沙河") && atlasText.includes("海底世界") && atlasText.includes("服装店") && atlasText.includes("绿洲·南门"), "大地图应同步显示白沙河与全部彩色地标");
+    assert(atlasText.includes("白沙河") && atlasText.includes("海底世界") && atlasText.includes("服装店") && atlasText.includes("绿洲总站") && atlasText.includes("城郊湿地绿洲半岛"), "大地图应同步显示白沙河、城郊湿地绿洲半岛与全部彩色地标");
     await p.screenshot({ path: path.join(R, "v170-01-big-map.png") });
     await p.keyboard.press("Escape");
 

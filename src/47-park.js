@@ -3,12 +3,12 @@ const PARK_X = 52, PARK_Z = 20.5;
 const NORTH_PARK_X = 52, NORTH_PARK_Z = -20;
 const OASIS_HALF = 120;
 
-// 东南西北四大生态闸门映射（绿洲内部坐标 ↔ 城市四处入口坐标）
+// 城郊 57,600㎡ 生态湿地绿洲半岛 · 4 条城市观光接驳专线（园区游客站坐标 ↔ 城内接驳站坐标）
 const OASIS_GATES = [
-  { id: "south", name: "南门 · 湿地主闸门", ox: 0, oz: 112, orot: 0, cx: 52, cz: 35.4, exitX: 52, exitZ: 36.8, cityLabel: "中央电车大道 · 水族馆北" },
-  { id: "north", name: "北门 · 竹林山门", ox: 0, oz: -112, orot: P, cx: 52, cz: -9.8, exitX: 52, exitZ: -8.6, cityLabel: "北苑 · 松庭南口" },
-  { id: "west", name: "西门 · 井巷花园门", ox: -112, oz: 0, orot: P / 2, cx: -140, cz: -45, exitX: -140, exitZ: -43.4, cityLabel: "井巷 16 号北园" },
-  { id: "east", name: "东门 · 万语林荫门", ox: 112, oz: 0, orot: -P / 2, cx: 112, cz: -45, exitX: 112, exitZ: -43.4, cityLabel: "万语街夜市北口" },
+  { id: "south", name: "绿洲南游客总站", ox: 0, oz: 112, orot: 0, cx: 52, cz: 35.4, exitX: 52, exitZ: 36.8, cityLabel: "中央街心公园 · 绿洲巴士总站", line: "湿地跨海观光巴士", shortLabel: "绿洲总站" },
+  { id: "north", name: "绿洲北山林站", ox: 0, oz: -112, orot: P, cx: 52, cz: -9.8, exitX: 52, exitZ: -8.6, cityLabel: "北苑街心绿地 · 北环接驳站", line: "北山林道观光专线", shortLabel: "绿洲北站" },
+  { id: "west", name: "绿洲西牧场站", ox: -112, oz: 0, orot: P / 2, cx: -140, cz: -45, exitX: -140, exitZ: -43.4, cityLabel: "井巷 16 号北园 · 微巴招呼站", line: "井巷社区生态微巴", shortLabel: "绿洲西站" },
+  { id: "east", name: "绿洲东竹林站", ox: 112, oz: 0, orot: -P / 2, cx: 112, cz: -45, exitX: 112, exitZ: -43.4, cityLabel: "万语街北口 · 东海快线站", line: "东海湿地观光快线", shortLabel: "绿洲东站" },
 ];
 
 // 城内南门入口广场保留 2.2m 观星高台（兼容晴夜观星许愿）
@@ -820,9 +820,9 @@ function faunaBook() {
           `${name} · ${kind}`,
           `<p><strong>生态区域：</strong>${where}</p><p>${noteText}</p><p>${count ? `已经一起互动过 ${count} 次。` : "靠近打个招呼就能点亮这一页手账！"}</p>`,
           [
-            [id !== "youpi" && !state.inPark ? "前往湿地绿洲大公园找它" : "标记位置", () => {
+            [id !== "youpi" && !state.inPark ? "前往绿洲巴士总站乘车进园" : "标记位置", () => {
               exit();
-              if (id !== "youpi" && !state.inPark) pin("绿洲大公园 · 南闸门", 52, 35.4, true);
+              if (id !== "youpi" && !state.inPark) pin("绿洲观光巴士总站", 52, 35.4, true);
               else pin(name, tx, tz, !state.inPark);
             }],
             ["返回生物手账", faunaBook],
@@ -835,7 +835,7 @@ function faunaBook() {
   const aqTotal = typeof AQUA_META !== "undefined" ? AQUA_META.length : 10;
   panel(
     `柚灯生物手账 · 陆地 ${found}/${faunaMeta.length} · 水族 ${aqCount}/${aqTotal}`,
-    "全部 17 位野生与萌宠伙伴栖息在 57,600㎡ 无马路「柚灯城市湿地绿洲大公园」，井巷 16 号还有老朋友橘猫柚皮！",
+    "全部 17 位野生与萌宠伙伴栖息在城郊 57,600㎡「柚灯湿地绿洲生态半岛」（乘城内观光接驳巴士直达），井巷 16 号还有老朋友橘猫柚皮！",
     [
       ...(typeof aquaBook === "function" ? [[`🐟 切换查看白沙水族图鉴（馆藏 ${aqCount} / ${aqTotal}）`, aquaBook]] : []),
       ...rows,
@@ -843,7 +843,24 @@ function faunaBook() {
   );
 }
 
-// ======================== 进出 57,600㎡ 绿洲大公园（四门互通 + 跟随动物强制门内脱离） ========================
+// 柔和乘车转场微过场（0.45s 轻柔淡出，建立“跨海乘车抵达城郊生态半岛”的空间感，绝不卡住交互与截图）
+function flashTransitVeil(headline, detail) {
+  let el = document.getElementById("transitVeil");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "transitVeil";
+    el.style.cssText = "position:fixed;inset:0;z-index:26;pointer-events:none;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(24,52,44,.52),rgba(14,34,30,.72));opacity:0;transition:opacity .28s ease;font:600 15px/1.6 system-ui,-apple-system,sans-serif;color:#fff8e6;text-align:center;";
+    el.innerHTML = '<div style="padding:14px 24px;border-radius:16px;background:rgba(28,62,52,.92);border:1px solid rgba(255,244,210,.35);box-shadow:0 12px 34px rgba(0,0,0,.28)"><div class="tv-h" style="font-size:17px;letter-spacing:.04em"></div><div class="tv-d" style="font-size:12.5px;opacity:.88;margin-top:3px"></div></div>';
+    document.body.appendChild(el);
+  }
+  el.querySelector(".tv-h").textContent = headline;
+  el.querySelector(".tv-d").textContent = detail;
+  el.style.opacity = "1";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.opacity = "0"; }, 340);
+}
+
+// ======================== 乘观光接驳专线进出城郊 57,600㎡ 湿地绿洲半岛 ========================
 function enterOasis(gateId = "south") {
   const g = OASIS_GATES.find((x) => x.id === gateId) || OASIS_GATES[0];
   auto = false;
@@ -851,7 +868,7 @@ function enterOasis(gateId = "south") {
   ride = false;
   state.upper = false;
   until = 0;
-  fx("door");
+  fx("bell");
   captureCamera();
   state.inPark = true;
   state.inRoom = false;
@@ -860,14 +877,15 @@ function enterOasis(gateId = "south") {
   routePath = [];
   restoreCamera(false);
   space();
-  // 站到对应大门内侧 7.5m 处，面朝大湖中心，确保俯视镜头不被门楼横梁遮挡
-  const inX = g.ox === 0 ? 0 : g.ox - Math.sign(g.ox) * 7.5;
-  const inZ = g.oz === 0 ? 0 : g.oz - Math.sign(g.oz) * 7.5;
+  // 站到对应游客站内侧 13.5m 处，面朝大湖中心，确保俯视跟随镜头完全避开门楼横梁与牌匾
+  const inX = g.ox === 0 ? 0 : g.ox - Math.sign(g.ox) * 13.5;
+  const inZ = g.oz === 0 ? 0 : g.oz - Math.sign(g.oz) * 13.5;
   state.x = inX;
   state.z = inZ;
   state.facing = atan2(-inX, -inZ);
   invalidateCamera();
-  tell(`欢迎来到 5.7 万㎡ 柚灯湿地绿洲大公园（${g.name}）！`, 4.2);
+  flashTransitVeil(`🚌 ${g.line} · 驶过湿地跨海生态桥`, `已抵达城郊 5.7 万㎡ 湿地绿洲半岛（${g.name}）`);
+  tell(`乘坐「${g.line}」跨海抵达城郊 5.7 万㎡ 湿地绿洲半岛（${g.name}）！`, 4.4);
   save();
 }
 
@@ -881,7 +899,7 @@ function exitOasis(gateId = "south") {
   seat = false;
   state.upper = false;
   until = 0;
-  fx("door");
+  fx("bell");
   captureCamera();
   state.inPark = false;
   state.goal = null;
@@ -891,7 +909,8 @@ function exitOasis(gateId = "south") {
   state.facing = 0;
   locate(g.exitX, g.exitZ);
   invalidateCamera();
-  tell(`已从${g.name}回到城市 · ${g.cityLabel}（园内小动物已安心留在闸门内）`, 4.2);
+  flashTransitVeil(`🚌 返城接驳专线 · 离开湿地绿洲半岛`, `已回到城区 · ${g.cityLabel}`);
+  tell(`已乘「${g.line}」从${g.name}返回城区 · ${g.cityLabel}（园内小动物已安心留在绿洲半岛）`, 4.4);
   save();
 }
 
@@ -947,14 +966,49 @@ function oasisValid(x, z, rad = 0.28) {
   return true;
 }
 
-// ======================== 搭建城市 4 座绿洲入口门楼 + 57,600㎡ 湿地绿洲大公园 ========================
+// 城内复古绿洲观光接驳巴士模型（停靠于中央街心公园总站，建立清晰真实的城郊接驳逻辑）
+function buildOasisShuttle(parent, x, z, rot = 0) {
+  const bus = group(parent, x, 0.08, z, rot);
+  // 车身（奶油白 + 森林绿生态专线涂装）
+  box(bus, 0x2f7d58, 0, 1.02, 0, 5.4, 1.12, 2.15, 0.22);
+  box(bus, cream, 0, 1.88, 0, 5.2, 0.96, 2.08, 0.24);
+  box(bus, yolk, 0, 2.42, 0, 4.4, 0.22, 1.75, 0.08);
+  // 观景玻璃车窗
+  box(bus, 0x4b879a, 2.52, 1.86, 0, 0.22, 0.78, 1.82, 0.08, "glass");
+  for (const s of [-1, 1]) {
+    box(bus, 0x4b879a, 0.1, 1.88, s * 1.02, 4.1, 0.72, 0.12, 0.04, "glass");
+    for (const wx of [-1.65, 1.65]) {
+      const wh = cyl(bus, ink, wx, 0.44, s * 1.02, 0.76, 0.28);
+      wh.rotation.x = P / 2;
+      ball(bus, cream, wx, 0.44, s * 1.15, 0.36, 0.36, 0.08);
+    }
+    ball(bus, yolk, 2.66, 0.96, s * 0.68, 0.18, 0.22, 0.14);
+  }
+  sign(bus, "🌿 城郊湿地绿洲观光专线", 0, 1.12, 1.12, 3.8, 0.46, "#215a42", "#fff7da");
+  const bk = group(bus, 0, 1.12, -1.12, P);
+  sign(bk, "🌿 城郊湿地绿洲观光专线", 0, 0, 0, 3.8, 0.46, "#215a42", "#fff7da");
+  shade(parent, x, z, 6.4, 3.0, 0.03);
+  return bus;
+}
+
+// ======================== 搭建城市街心花园与 4 座绿洲观光接驳站 + 城郊 57,600㎡ 湿地绿洲半岛 ========================
 function animalPark() {
-  // ---------------- A. 城市侧 4 座绿洲入口大门（南/北/西/东四门互通，完全无撞楼） ----------------
-  // 1. 城内南门入口广场（保留 2.2m 观星高台兼容 v1.4.0，中央变成精致湿地绿洲主门广场）
+  // ---------------- A. 市中心中央街心公园 + 4 座城郊绿洲观光接驳站（告别“任意门”与静态假象！） ----------------
+  // 1. 中央街心公园（真实定位：42×27.6m 精致街心花园 + 2.2m 观星台 + 花坛喷泉 + 城郊绿洲观光巴士总站）
   const ps = cell(PARK_X, PARK_Z);
   grass(PARK_X, PARK_Z, 42, 27.6, 0);
   flat(ps, 0xe8d5b3, 52, 0.082, 22.5, 6.4, 0.03, 24.0, "paving");
-  // 2.2m 观星望远高台（x∈[32.6, 38.6], z∈[24.0, 29.6] + 东侧缓坡木梯）
+  // 中央花坛与叠水小喷泉（替代原来的假小象，让街心公园清新治愈）
+  cyl(ps, 0xd8c3a5, 52, 0.24, 21.5, 5.2, 0.42);
+  cyl(ps, 0x56b9c2, 52, 0.42, 21.5, 4.3, 0.12);
+  cyl(ps, cream, 52, 0.88, 21.5, 0.65, 0.96);
+  cyl(ps, cream, 52, 1.38, 21.5, 1.6, 0.16);
+  ball(ps, 0xa8e8f0, 52, 1.66, 21.5, 0.52, 0.56, 0.52);
+  block(52, 21.5, 5.0, 5.0);
+  // 街心花园桂花树、长椅与路灯
+  for (const [bx, bz] of [[43.5, 17.5], [60.5, 17.5], [60.5, 27.2]]) bench(ps, bx, bz);
+  for (const [tx, tz] of [[36.5, 13.5], [66.5, 13.5], [66.5, 29.0]]) grove(tx, tz, 4.8);
+  // 2.2m 观星望远高台（x∈[32.6, 38.6], z∈[24.0, 29.6] + 东侧缓坡木梯，兼容 v1.4.0 晴夜许愿）
   flat(ps, 0xc99660, 35.6, 2.15, 26.8, 6.0, 0.18, 5.6, "wood");
   for (const [px, pz] of [[32.9, 24.3], [38.3, 24.3], [32.9, 29.3], [38.3, 29.3]])
     cyl(ps, bark, px, 1.08, pz, 0.2, 2.2);
@@ -962,34 +1016,41 @@ function animalPark() {
     const t = i / 13, rx = mix(45.0, 38.8, t), ry = t * 2.12;
     flat(ps, 0xc79563, rx, ry + 0.08, 27.0, 0.56, 0.14, 3.0, "wood");
   }
-  sign(ps, "湿地望远与观星台", 35.6, 3.05, 24.0, 3.0, 0.48);
-  // 城内南门迎宾雕塑与醒目迁园指引牌（杜绝玩家在城内旧草坪误以为动物消失）
-  const miniEl = buildElephant(ps);
-  at(miniEl, 46.5, 0.09, 29.8);
-  miniEl.scale.setScalar(0.55);
-  miniEl.rotation.y = 0.35;
-  sign(ps, "🐾 全部动物已迁入 5.7万㎡ 湿地绿洲 · 前方推闸门(E)入园", 52, 2.35, 25.5, 8.6, 0.78, "#25664e", "#fff6d4");
-  for (const sx of [-3.6, 3.6]) cyl(ps, bark, 52 + sx, 1.15, 25.5, 0.14, 2.3);
-  action(52, 26.2, "推门直达 5.7 万㎡ 湿地绿洲大公园", () => enterOasis("south"), 3.6);
+  sign(ps, "街心观星与望远高台", 35.6, 3.05, 24.0, 3.2, 0.48);
+  // 总站停靠的复古绿洲观光接驳巴士（候车亭已自带清晰线路牌，此处保持公园中轴视野通透直望喷泉）
+  buildOasisShuttle(ps, 45.2, 31.8, 0.08);
+  block(45.2, 31.8, 5.6, 2.4);
+  action(52, 29.2, "乘观光巴士前往城郊 5.7 万㎡ 湿地绿洲半岛", () => enterOasis("south"), 3.6);
   action(57.6, 32.8, "查看柚灯生物手账", faunaBook, 2.5);
-  // 城市北门广场草坪
+  // 北苑街心绿地（真实定位：42×19m 社区小绿地 + 北环接驳站）
   grass(NORTH_PARK_X, NORTH_PARK_Z, 42, 19.0, 0);
-  flat(cell(NORTH_PARK_X, NORTH_PARK_Z), 0xe6d5b8, 52, 0.082, -16.5, 5.6, 0.03, 14.0, "paving");
-  // 4 座城市入口门楼（南/北/西/东均可推开闸门直接进入 5.7 万㎡ 大公园！）
+  const np = cell(NORTH_PARK_X, NORTH_PARK_Z);
+  flat(np, 0xe6d5b8, 52, 0.082, -16.5, 5.6, 0.03, 14.0, "paving");
+  for (const [bx, bz] of [[44.5, -18.5], [59.5, -18.5]]) bench(np, bx, bz);
+  for (const [tx, tz] of [[37.5, -24.5], [66.5, -24.5]]) grove(tx, tz, 4.6);
+  // 4 座城内「绿洲生态接驳候车亭」（合乎现实交通逻辑，彻底取代突兀的木闸门！）
   for (const g of OASIS_GATES) {
     const cp = cell(g.cx, g.cz);
-    const gateGroup = group(cp, g.cx, 0.06, g.cz, 0);
+    const stopGroup = group(cp, g.cx, 0.06, g.cz, 0);
+    // 候车台石砖垫层
+    flat(stopGroup, 0xe4d2b4, 0, 0.06, 0, 5.8, 0.12, 2.6, "paving");
+    // 复古绿顶玻璃候车棚（后置立柱，不挡正面视野与穿行）
     for (const s of [-1, 1]) {
-      cyl(gateGroup, bark, s * 2.4, 1.85, 0, 0.24, 3.7);
-      box(gateGroup, teal, s * 2.4, 3.65, 0, 0.65, 0.22, 0.65, 0.05);
+      cyl(stopGroup, teal, s * 2.25, 1.55, -0.75, 0.12, 3.1);
+      cyl(stopGroup, teal, s * 2.25, 1.55, 0.35, 0.09, 3.0);
     }
-    box(gateGroup, wood, 0, 3.55, 0, 5.6, 0.32, 0.38, 0.05, "wood");
-    box(gateGroup, teal, 0, 3.9, 0, 6.0, 0.22, 0.8, 0.06);
-    sign(gateGroup, `绿洲大公园 · ${g.name.slice(0, 2)}`, 0, 3.45, 0.24, 4.6, 0.56);
-    for (const s of [-1, 1]) box(gateGroup, oak, s * 1.1, 0.82, 0, 2.0, 1.25, 0.12, 0.03, "wood");
-    lamp(gateGroup, -2.0, 3.1, 0.25, 0.24);
-    lamp(gateGroup, 2.0, 3.1, 0.25, 0.24);
-    action(g.cx, g.cz, `推开${g.name.slice(0, 2)}闸门 · 进入 5.7 万㎡ 湿地绿洲`, () => enterOasis(g.id), 3.6);
+    box(stopGroup, teal, 0, 3.15, -0.2, 5.4, 0.2, 2.0, 0.06);
+    box(stopGroup, yolk, 0, 3.3, -0.2, 4.8, 0.1, 1.5, 0.04);
+    // 后侧玻璃挡风背板与生态专线线路图
+    flat(stopGroup, 0x8cc7cf, 0, 1.55, -0.82, 4.3, 2.2, 0.08, "glass");
+    sign(stopGroup, `🚌 ${g.line} → 城郊湿地绿洲`, 0, 2.82, 0.85, 4.9, 0.56, "#215a42", "#fff8dc");
+    // 站牌立柱与候车长凳
+    cyl(stopGroup, bark, 2.75, 1.35, 0.55, 0.09, 2.7);
+    box(stopGroup, 0x2f8c56, 2.75, 2.45, 0.55, 0.82, 0.82, 0.12, 0.06);
+    box(stopGroup, oak, 0, 0.52, -0.45, 3.2, 0.12, 0.48, 0.03, "wood");
+    lamp(stopGroup, -2.0, 2.85, 0.55, 0.22);
+    lamp(stopGroup, 2.0, 2.85, 0.55, 0.22);
+    action(g.cx, g.cz, `乘${g.line} · 前往城郊 5.7 万㎡ 湿地绿洲`, () => enterOasis(g.id), 3.6);
   }
 
   // ---------------- B. 独立超大 57,600㎡「柚灯城市湿地绿洲大公园」（240m × 240m） ----------------
@@ -1134,6 +1195,10 @@ function animalPark() {
     meta: g,
     gate: buildSwingGate(oasisRoot, g.ox, g.oz, g.orot, `${g.name} → ${g.cityLabel}`, 5.4),
   }));
+  // 绿洲南游客总站旁停靠的生态观光接驳巴士（与城内中央街心公园总站巴士首尾呼应，空间逻辑 100% 闭环）
+  const oasisBus = buildOasisShuttle(oasisRoot, 9.2, 107.2, -0.18);
+  oasisBus.position.y = oasisTerrain(9.2, 107.2) + 0.04;
+  oasisBlock(9.2, 107.2, 5.6, 2.4);
 
   // 4. 西北 · 阳光萌宠大牧场（x∈[-104, -14], z∈[-104, -14]，带实体围栏 + 两扇可推开牧场木闸门！）
   const nw = group(oasisRoot);
@@ -1467,13 +1532,13 @@ function parkOptions() {
   const list = [];
   const { elephant, giraffe, pig, alpaca, deer, kiwi, perimeterGates } = parkState;
 
-  // 1. 东南西北四座大闸门（推开回到城市对应区域）
+  // 1. 东南西北四座返城观光接驳站（乘车返回城区对应站点）
   for (const { meta } of perimeterGates) {
     if (hypot(state.x - meta.ox, state.z - meta.oz) < 5.8) {
       list.push({
         x: meta.ox,
         z: meta.oz,
-        name: `推开${meta.name} → 回${meta.cityLabel}`,
+        name: `乘${meta.line}（${meta.name}）→ 回${meta.cityLabel}`,
         fn: () => exitOasis(meta.id),
       });
     }
@@ -1598,7 +1663,7 @@ function parkOptions() {
     [88, -31.5, 5.0, "听守望树屋猫头鹰咕咕讲趣事", () => {
       parkState.owl.happyUntil = elapsed + 4.5; fx("bell");
       const first = logFauna("gugu");
-      tell((first ? "结识树屋猫头鹰「咕咕」！" : "") + "咕咕眨眨金黄圆眼：这片 5.7 万㎡ 的无马路绿洲里有东南西北四座大闸门，晴夜站上西南 3.2 米长颈鹿天空栈道还能看流星哦！");
+      tell((first ? "结识树屋猫头鹰「咕咕」！" : "") + "咕咕眨眨金黄圆眼：这片 5.7 万㎡ 的城郊湿地绿洲半岛有 4 条观光专线连通全城，晴夜站上西南 3.2 米长颈鹿天空栈道还能看流星哦！");
     }],
   ];
   for (const [fx, fz, reach, name, fn] of fixedSpots) {

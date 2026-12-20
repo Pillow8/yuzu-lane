@@ -171,10 +171,10 @@ function homeCoord(keyword) {
   return h ? [h[1], h[2]] : null;
 }
 const miniLandmarks = [
-  ["绿洲·南门", 52, 35.4, "#2f8c56"],
-  ["绿洲·北门", 52, -9.8, "#2b7a4f"],
-  ["绿洲·西门", -140, -45, "#368c5d"],
-  ["绿洲·东门", 112, -45, "#368c5d"],
+  ["绿洲总站", 52, 35.4, "#2f8c56"],
+  ["绿洲北站", 52, -9.8, "#2b7a4f"],
+  ["绿洲西站", -140, -45, "#368c5d"],
+  ["绿洲东站", 112, -45, "#368c5d"],
   ["16号", -145, -22, "#d85d3f"],
   ["夜市", ...(homeCoord("万语晚市") || [137, -26]), "#df8630"],
   ["旧书屋", ...(homeCoord("旧书屋") || [-130, -108]), "#8d5837"],
@@ -218,7 +218,7 @@ const oasisMiniSvg = `
   <text class="mm-zone" x="52" y="34">温泉水泽</text>
   <text class="mm-zone" x="82" y="84">极地冰湾</text>
   <text class="mm-river" x="0" y="3">白鹭湿地大湖</text>
-  ${OASIS_GATES.map((g) => `<g transform="translate(${g.ox} ${g.oz})"><circle r="6" fill="#2d7a53" stroke="#fff" stroke-width="2"/><text class="mm-lm" y="${g.oz < 0 ? 14 : -9}">${g.name.slice(0, 2)}</text></g>`).join("")}
+  ${OASIS_GATES.map((g) => `<g transform="translate(${g.ox} ${g.oz})"><circle r="6" fill="#2d7a53" stroke="#fff" stroke-width="2"/><text class="mm-lm" y="${g.oz < 0 ? 14 : -9}">${g.shortLabel || g.name.slice(0, 4)}</text></g>`).join("")}
 `;
 const aquaMiniSvg = `
   <rect x="-72" y="-52" width="144" height="114" rx="12" fill="#0d263d"/>
@@ -239,7 +239,7 @@ const aquaMiniSvg = `
 `;
 miniOpen.innerHTML = `<svg id="miniSvg" viewBox="-196 -196 392 368" aria-hidden="true">
   <g id="cityMini">
-    <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/><rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/></g>
+    <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/><rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/><text class="mm-zone" x="52" y="21">街心公园</text><text class="mm-zone" x="52" y="-18">北苑绿地</text></g>
     <g id="miniRoutes">${miniRoutesSvg}</g>
     <g id="miniPolicy" stroke-linecap="round">
       <path id="miniGate" d="M-146 -39h14" stroke-width="7"/>
@@ -356,7 +356,7 @@ function updateMini() {
     const inBoutique = x >= BOUTIQUE_X - 7 && x <= BOUTIQUE_X + 7 && z >= BOUTIQUE_Z - 4 && z <= BOUTIQUE_Z + 6;
     const inPier = x >= PIER_LANTERN_X - 4.5 && x <= PIER_FISH_X + 5.5 && z > 63.2 && z <= 70;
     const inFurn = x >= FURN_SHOP_X - 8 && x <= FURN_SHOP_X + 8 && z >= FURN_SHOP_Z - 5 && z <= FURN_SHOP_Z + 7.5;
-    spotName = inSouth ? "湿地绿洲 · 南门广场" : inNorth ? "湿地绿洲 · 北门广场" : inAquaHall ? "白沙海底世界入口" : inBoutique ? "织云服装穿搭工坊" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
+    spotName = inSouth ? "中央街心公园 · 绿洲巴士总站" : inNorth ? "北苑街心绿地 · 绿洲北站" : inAquaHall ? "白沙海底世界入口" : inBoutique ? "织云服装穿搭工坊" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
   }
   const infoText = spotName +
     (g ? ` → ${g.name} ${Math.round(hypot(g.x - x, g.z - z))}m` : "");
@@ -443,13 +443,13 @@ function guide() {
       (state.goal ? `<circle cx="${state.goal.x}" cy="${state.goal.z}" r="7" fill="none" stroke="#af3134" stroke-width="2.5"/>` : "") +
       `<circle cx="${x}" cy="${z}" r="5.5" fill="#e44c37" stroke="#fff" stroke-width="2"/></svg>`;
     sheet(
-      "🌿 柚灯城市湿地绿洲大公园 · 57,600㎡",
-      `<p>无马路纯自然生态绿洲，四面设东南西北木闸门连通全城。点击任意生态区可标记方向或直接漫步前往。</p>${svg}` +
+      "🌿 城郊 · 柚灯湿地绿洲生态半岛（57,600㎡）",
+      `<p>位于柚灯里东海城郊的无马路自然生态半岛，由 4 条城市观光接驳专线直连城区。点击任意生态区可标记方向或乘园内观光车前往。</p>${svg}` +
       `<h3>🐾 6 大专属生态区与 17 位伙伴</h3><div class="tiles">` +
       spots.map(([n], i) => `<button data-ospot="${i}">${n}</button>`).join("") +
       `<button id="openFauna">📖 打开《柚灯生物手账》</button></div>` +
-      `<h3>🚪 东南西北四大生态闸门（返回城市）</h3><div class="tiles">` +
-      OASIS_GATES.map((g) => `<button data-ogate="${g.id}">🚪 ${g.name} → ${g.cityLabel}</button>`).join("") +
+      `<h3>🚌 四条返城观光接驳专线</h3><div class="tiles">` +
+      OASIS_GATES.map((g) => `<button data-ogate="${g.id}">🚌 ${g.name} → 回${g.cityLabel}</button>`).join("") +
       `</div>`,
     );
     paper.scrollTop = 0;
@@ -479,10 +479,34 @@ function guide() {
   };
   let route = (name, x, z) =>
     '<button data-go="' + tag(name, x, z) + '">' + name + "</button>";
-  let svg = '<svg viewBox="-196 -196 392 368" class="atlas">' + mapBase + mapBlocks(tag) +
+  // 城郊 5.7 万㎡ 湿地绿洲生态半岛按真实地理比例绘于东海湾外侧，并用绿色生态接驳线连回城内 4 座接驳站！
+  const peninsulaSvg =
+    '<g id="atlasOasisPeninsula" style="cursor:pointer">' +
+    '<rect x="196" y="-192" width="146" height="360" rx="13" fill="#b7e2eb" opacity=".88"/>' +
+    '<path d="M52 35.4 C132 35.4,174 34,218 28" fill="none" stroke="#2f8c56" stroke-width="3.2" stroke-dasharray="6 4"/>' +
+    '<path d="M112 -45 C166 -45,186 -36,216 -32" fill="none" stroke="#2f8c56" stroke-width="2.4" stroke-dasharray="5 4" opacity=".85"/>' +
+    '<rect x="214" y="-122" width="116" height="230" rx="22" fill="#89be6f" stroke="#3e7c4c" stroke-width="3"/>' +
+    '<rect x="223" y="-110" width="44" height="58" rx="8" fill="#9ccf7a" opacity=".9"/>' +
+    '<rect x="274" y="-110" width="46" height="58" rx="8" fill="#73b16d" opacity=".9"/>' +
+    '<rect x="223" y="28" width="44" height="66" rx="8" fill="#c3d177" opacity=".92"/>' +
+    '<rect x="274" y="28" width="46" height="66" rx="8" fill="#86c6b8" opacity=".92"/>' +
+    '<ellipse cx="272" cy="-12" rx="24" ry="18" fill="#4fb9c4" stroke="#e4d6ab" stroke-width="2.5"/>' +
+    '<text x="272" y="-148" style="fill:#1c5b43;font-size:10.5px;font-weight:800">🌿 城郊湿地绿洲半岛</text>' +
+    '<text x="272" y="-134" style="fill:#2b6e52;font-size:7.6px;font-weight:700">57,600㎡ · 乘观光巴士直达</text>' +
+    '<text x="245" y="-82" style="fill:#254d32;font-size:6.8px;font-weight:700">阳光牧场</text>' +
+    '<text x="297" y="-82" style="fill:#204930;font-size:6.8px;font-weight:700">竹海鹿林</text>' +
+    '<text x="272" y="-9" style="fill:#fffbe8;font-size:7px;font-weight:800">白鹭大湖</text>' +
+    '<text x="245" y="64" style="fill:#3a4b1f;font-size:6.8px;font-weight:700">大象草原</text>' +
+    '<text x="297" y="64" style="fill:#1d4e59;font-size:6.8px;font-weight:700">温泉企鹅</text>' +
+    '<text x="272" y="124" style="fill:#185562;font-size:7.6px;font-weight:700">点此乘观光专线入园 →</text>' +
+    "</g>";
+  let svg = '<svg viewBox="-196 -196 544 368" class="atlas">' + mapBase + mapBlocks(tag) +
     '<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/>' +
     '<rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/>' +
-    '<text x="-118" y="86" style="fill:#185562;font-size:8px">白沙河</text><text x="118" y="86" style="fill:#185562;font-size:8px">白沙河</text>';
+    '<text x="52" y="21" style="fill:#2a5d36;font-size:6.5px;font-weight:700">街心公园</text>' +
+    '<text x="52" y="-18" style="fill:#2a5d36;font-size:6.2px;font-weight:700">北苑绿地</text>' +
+    '<text x="-118" y="86" style="fill:#185562;font-size:8px">白沙河</text><text x="118" y="86" style="fill:#185562;font-size:8px">白沙河</text>' +
+    peninsulaSvg;
   for (let [j, l] of ways.entries()) {
     svg +=
       '<path fill="none" stroke="' +
@@ -531,12 +555,12 @@ function guide() {
       (g ? "目标　" + g.name : "") +
       "</p>" +
       svg +
-      '<h3>🌿 柚灯城市湿地绿洲大公园（57,600㎡ 无马路 · 四门直达）</h3><div class="tiles">' +
-      route("🚪 南闸门（中央电车大道）", 52, 35.4) +
-      route("🚪 北闸门（北苑/松庭南口）", 52, -9.8) +
-      route("🚪 西闸门（井巷 16 号北园）", -140, -45) +
-      route("🚪 东闸门（万语街夜市北口）", 112, -45) +
-      '<button id="enterOasisNow">🌿 立即推开南闸门进入大公园</button>' +
+      '<h3>🚌 城郊 57,600㎡ 湿地绿洲半岛 · 观光接驳专线</h3><div class="tiles">' +
+      route("🚌 绿洲巴士总站（中央街心公园）", 52, 35.4) +
+      route("🚌 北环接驳站（北苑街心绿地）", 52, -9.8) +
+      route("🚌 社区微巴站（井巷 16 号北园）", -140, -45) +
+      route("🚌 东海快线站（万语街夜市北口）", 112, -45) +
+      '<button id="enterOasisNow">🚌 立即乘观光巴士前往城郊湿地绿洲半岛</button>' +
       '<button id="openFauna">📖 打开全部 18 种生物手账</button>' +
       "</div>" +
       '<h3>🏛 亲水海底世界 · 垂钓河灯 · 家具与穿搭</h3><div class="tiles">' +
@@ -598,6 +622,7 @@ function guide() {
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
   if ($("openAqua")) $("openAqua").onclick = aquaBook;
   if ($("enterOasisNow")) $("enterOasisNow").onclick = () => { exit(); enterOasis("south"); };
+  if ($("atlasOasisPeninsula")) $("atlasOasisPeninsula").onclick = () => { exit(); enterOasis("south"); };
   if ($("enterAquaNow")) $("enterAquaNow").onclick = () => { exit(); enterAquariumWorld(); };
   if ($("openWardrobeNow")) $("openWardrobeNow").onclick = () => openWardrobe(false);
   paper.querySelectorAll("[data-tour]").forEach(
@@ -727,6 +752,7 @@ function survey(i) {
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
   if ($("openAqua")) $("openAqua").onclick = aquaBook;
   if ($("enterOasisNow")) $("enterOasisNow").onclick = () => { exit(); enterOasis("south"); };
+  if ($("atlasOasisPeninsula")) $("atlasOasisPeninsula").onclick = () => { exit(); enterOasis("south"); };
   if ($("enterAquaNow")) $("enterAquaNow").onclick = () => { exit(); enterAquariumWorld(); };
   if ($("openWardrobeNow")) $("openWardrobeNow").onclick = () => openWardrobe(false);
 }
