@@ -102,10 +102,10 @@ function sunlight() {
     sun.position.z += Z;
     sun.target.position.set(
       X,
-      room ? 0 : state.layer ? levels[state.layer] : terrain(X, Z),
+      room ? 0 : state.layer ? levels[state.layer] : state.inPark ? oasisFootY(X, Z) : terrain(X, Z),
       Z,
     );
-    let range = room ? 6.4 : 36;
+    let range = room ? 6.4 : state.inPark ? 48 : 36;
     Object.assign(sun.shadow.camera, {
       left: -range,
       right: range,
@@ -174,7 +174,7 @@ function frame(dt = 0) {
     d *= 1 + portrait * (room ? 0.035 : [0.09, 0.04, 0.12][mode]);
   }
   if (vista) {
-    d = max(646, 826 / cam.aspect);
+    d = state.inPark ? max(310, 380 / cam.aspect) : max(646, 826 / cam.aspect);
     fov = 34;
     a = state.orbit ?? 0.21;
     b = 0.821;
@@ -237,7 +237,7 @@ function frame(dt = 0) {
   const follow = !first && !aboard && !lens && !vista && !slice;
   const previous = dt > 0 && follow && framing?.mode === mode ? framing : null;
   const limit = { distance: d, tilt: -Infinity };
-  const wallsNear = follow && !room && !state.layer && mode === 0;
+  const wallsNear = follow && !room && !state.layer && !state.inPark && mode === 0;
   if (wallsNear) wallLimit(x, z, a, limit);
   if (previous) {
     const rate = state.comfort ? 11 : 16;

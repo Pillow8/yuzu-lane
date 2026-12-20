@@ -197,7 +197,7 @@ function fx(name) {
 function sounds() {
   if (!ac) return;
   let t = ac.currentTime,
-    d = state.inRoom ? 99 : hypot(state.x - tram.position.x, state.z),
+    d = state.inRoom || state.inPark ? 99 : hypot(state.x - tram.position.x, state.z),
     close = 1 / (1 + d * 0.086);
   ac.wind.frequency.setTargetAtTime(
     state.inRoom
@@ -341,7 +341,7 @@ const towns = [
   [-11, 18],
 ];
 const walkers = Array.from({ length: 13 }, (_, i) => {
-  let o = citizen(scene, (i * 7 + 1) % 10);
+  let o = citizen(outside, (i * 7 + 1) % 10);
   streamRig(o);
   return o;
 });
@@ -425,17 +425,18 @@ function neighbourhoodSound() {
         );
       }
     }
-  let n = zone(a.x, a.z);
-  // 动物园专属生态声景：林间清脆鸟鸣与微风
-  if (!state.layer && a.x >= 28 && a.x <= 76 && a.z >= -32 && a.z <= 38) {
+  // 5.7 万㎡ 湿地绿洲专属生态声景：林间鸟鸣、湖畔微风与夜间猫头鹰（完全隔绝城市车声）
+  if (state.inPark) {
     if (state.time >= 5 && state.time < 20) {
       const chirp = 1950 + (Math.floor(elapsed * 7) % 5) * 210;
       note(chirp, 0.09, 0.036, 0, "sine", 0, chirp * 1.18);
       note(chirp * 1.12, 0.11, 0.028, 0, "sine", 0.13, chirp * 0.96);
     } else {
-      note(440, 0.24, 0.032, 0, "sine", 0, 392);
+      note(440, 0.26, 0.032, 0, "sine", 0, 392);
     }
+    return;
   }
+  let n = zone(a.x, a.z);
   // 靠近街头艺人时混入柔和吉他分解和弦
   if (typeof buskerPos !== "undefined" && buskerPos && !state.layer) {
     const bd = hypot(a.x - buskerPos[0], a.z - buskerPos[1]);

@@ -32,6 +32,8 @@ function groundY(x, z) {
   );
 }
 function footY(x, z) {
+  if (typeof state !== "undefined" && state?.inPark && typeof oasisFootY === "function")
+    return oasisFootY(x, z);
   return (
     groundY(x, z) +
     (state.upper && abs(z + 148) < 2.12 ? pierY(x) : 0) +

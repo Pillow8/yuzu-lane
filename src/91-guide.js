@@ -171,8 +171,10 @@ function homeCoord(keyword) {
   return h ? [h[1], h[2]] : null;
 }
 const miniLandmarks = [
-  ["动物园·南", PARK_X, PARK_Z, "#3e9b5c"],
-  ["动物园·北", NORTH_PARK_X, NORTH_PARK_Z, "#2f8254"],
+  ["绿洲·南门", 52, 35.4, "#2f8c56"],
+  ["绿洲·北门", 52, -9.8, "#2b7a4f"],
+  ["绿洲·西门", -140, -45, "#368c5d"],
+  ["绿洲·东门", 112, -45, "#368c5d"],
   ["16号", -145, -22, "#d85d3f"],
   ["夜市", ...(homeCoord("万语晚市") || [137, -26]), "#df8630"],
   ["旧书屋", ...(homeCoord("旧书屋") || [-130, -108]), "#8d5837"],
@@ -192,22 +194,49 @@ const miniLandmarksSvg = miniLandmarks
       `<g transform="translate(${lx} ${lz})"><circle r="4.6" fill="${col}" stroke="#fff" stroke-width="1.6"/><text class="mm-lm" y="-7.5">${label}</text></g>`,
   )
   .join("");
+const oasisMiniSvg = `
+  <rect x="-124" y="-124" width="248" height="248" rx="14" fill="#88bc6e"/>
+  <rect x="-106" y="-106" width="92" height="92" rx="10" fill="#98cc78" stroke="#62944b" stroke-width="2" stroke-dasharray="6 4"/>
+  <rect x="-106" y="14" width="92" height="92" rx="10" fill="#c0cf76" stroke="#859648" stroke-width="1.5"/>
+  <rect x="14" y="14" width="92" height="92" rx="10" fill="#7fc19c" stroke="#458a6d" stroke-width="1.5"/>
+  <rect x="58" y="54" width="48" height="50" rx="10" fill="#cbe5ef" stroke="#5ba0bd" stroke-width="1.5"/>
+  <rect x="14" y="-106" width="92" height="92" rx="10" fill="#73b16d" stroke="#447d43" stroke-width="1.5"/>
+  <rect x="54" y="-100" width="50" height="54" rx="10" fill="#c79e65" opacity=".75"/>
+  <path d="M0 -114V114M-114 0H114" stroke="#ead9b8" stroke-width="7"/>
+  <ellipse cx="0" cy="0" rx="36" ry="27" fill="#52b9c2" stroke="#d5c69c" stroke-width="3"/>
+  <path d="M0 -31V31M-39 0H39" stroke="#c89460" stroke-width="5.5"/>
+  <circle cx="0" cy="0" r="9.5" fill="#9bc97b" stroke="#c89460" stroke-width="2"/>
+  <circle cx="44" cy="48" r="9" fill="#62c5be" stroke="#7d8a8c" stroke-width="2"/>
+  <circle cx="68" cy="44" r="10" fill="#78d0d6"/>
+  <circle cx="84" cy="80" r="13" fill="#469cc4"/>
+  <text class="mm-zone" x="-60" y="-58">阳光萌宠牧场</text>
+  <text class="mm-zone" x="-60" y="60">热带疏林草原</text>
+  <text class="mm-zone" x="58" y="-70">秋枫鹿林</text>
+  <text class="mm-zone" x="34" y="-36">青竹海</text>
+  <text class="mm-zone" x="52" y="34">温泉水泽</text>
+  <text class="mm-zone" x="82" y="84">极地冰湾</text>
+  <text class="mm-river" x="0" y="3">白鹭湿地大湖</text>
+  ${OASIS_GATES.map((g) => `<g transform="translate(${g.ox} ${g.oz})"><circle r="6" fill="#2d7a53" stroke="#fff" stroke-width="2"/><text class="mm-lm" y="${g.oz < 0 ? 14 : -9}">${g.name.slice(0, 2)}</text></g>`).join("")}
+`;
 miniOpen.innerHTML = `<svg id="miniSvg" viewBox="-196 -196 392 368" aria-hidden="true">
-  <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/><rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/></g>
-  <g id="miniRoutes">${miniRoutesSvg}</g>
-  <g id="miniPolicy" stroke-linecap="round">
-    <path id="miniGate" d="M-146 -39h14" stroke-width="7"/>
-    <path id="miniBridge" d="M-10 67v32" stroke="#fff7cd" stroke-width="7"/>
+  <g id="cityMini">
+    <g id="miniBase">${mapBase}${mapBlocks()}<rect x="31" y="6.8" width="42" height="27.6" rx="4" fill="#90c772" stroke="#538d47" stroke-width="1.4"/><rect x="31" y="-29.5" width="42" height="19" rx="4" fill="#82bd6a" stroke="#457d42" stroke-width="1.4"/></g>
+    <g id="miniRoutes">${miniRoutesSvg}</g>
+    <g id="miniPolicy" stroke-linecap="round">
+      <path id="miniGate" d="M-146 -39h14" stroke-width="7"/>
+      <path id="miniBridge" d="M-10 67v32" stroke="#fff7cd" stroke-width="7"/>
+    </g>
+    <g id="miniStops">${ways.map(l => mapStops(l)).join("")}</g>
+    <g id="miniHomes" fill="#ffca43" stroke="#815120" stroke-width="1.5">
+      ${homes.map(([,x,z],i) => `<circle data-home="${i}" cx="${x}" cy="${z}" r="3.4"/>`).join("")}
+    </g>
+    <g id="miniLabels">${miniLabelsSvg}</g>
+    <g id="miniLandmarks">${miniLandmarksSvg}</g>
+    <g id="miniPeople" fill="#245e58" stroke="#ffffec" stroke-width="1.6">
+      ${npc.map(n => `<circle r="4.2"><title>${who(n.id)}</title></circle>`).join("")}
+    </g>
   </g>
-  <g id="miniStops">${ways.map(l => mapStops(l)).join("")}</g>
-  <g id="miniHomes" fill="#ffca43" stroke="#815120" stroke-width="1.5">
-    ${homes.map(([,x,z],i) => `<circle data-home="${i}" cx="${x}" cy="${z}" r="3.4"/>`).join("")}
-  </g>
-  <g id="miniLabels">${miniLabelsSvg}</g>
-  <g id="miniLandmarks">${miniLandmarksSvg}</g>
-  <g id="miniPeople" fill="#245e58" stroke="#ffffec" stroke-width="1.6">
-    ${npc.map(n => `<circle r="4.2"><title>${who(n.id)}</title></circle>`).join("")}
-  </g>
+  <g id="oasisMini" display="none">${oasisMiniSvg}</g>
   <g id="miniGoal" fill="#a33566" stroke="white" stroke-width="2.4">
     <circle r="8.5" fill="none" stroke="#a33566" stroke-width="4"/>
     <path d="M0 -11L8.5 7.5L0 4L-8.5 7.5Z"/>
@@ -237,34 +266,62 @@ function updateMini() {
   if (miniZoomBtn.textContent !== zLabel) miniZoomBtn.textContent = zLabel;
   miniOpen.classList.toggle("full", !state.miniZoom);
   if (!state.miniMap) return;
-  if (miniMask !== state.mask) {
-    miniMask = state.mask;
-    attr($("miniGate"), "stroke", miniMask & 1 ? "#268868" : "#aa4832");
-    attr($("miniBridge"), "display", miniMask & 2 ? "inline" : "none");
-    attr($("miniHomes").children[7], "display", miniMask & 4 ? "inline" : "none");
-  }
+  const inPark = !!state.inPark;
+  attr($("cityMini"), "display", inPark ? "none" : "inline");
+  attr($("oasisMini"), "display", inPark ? "inline" : "none");
   const pos = (x,z) => `translate(${x.toFixed(2)} ${z.toFixed(2)})`;
-  for (const n of npc) {
-    const { x, z } = n.o.position;
-    attr(miniDots[n.id], "transform", pos(x,z));
+  if (!inPark) {
+    if (miniMask !== state.mask) {
+      miniMask = state.mask;
+      attr($("miniGate"), "stroke", miniMask & 1 ? "#268868" : "#aa4832");
+      attr($("miniBridge"), "display", miniMask & 2 ? "inline" : "none");
+      attr($("miniHomes").children[7], "display", miniMask & 4 ? "inline" : "none");
+    }
+    for (const n of npc) {
+      const { x, z } = n.o.position;
+      attr(miniDots[n.id], "transform", pos(x,z));
+    }
   }
   const { x, z } = aboard || state;
-  let vx = -196, vz = -196, vw = 392, vh = 368;
-  if (state.miniZoom) {
-    const half = 76;
-    vw = vh = half * 2;
-    vx = clamp(x - half, -196, 196 - vw);
-    vz = clamp(z - half, -196, 172 - vh);
+  let vx, vz, vw, vh;
+  if (inPark) {
+    vx = -124; vz = -124; vw = 248; vh = 248;
+    if (state.miniZoom) {
+      const half = 66;
+      vw = vh = half * 2;
+      vx = clamp(x - half, -124, 124 - vw);
+      vz = clamp(z - half, -124, 124 - vh);
+    }
+  } else {
+    vx = -196; vz = -196; vw = 392; vh = 368;
+    if (state.miniZoom) {
+      const half = 76;
+      vw = vh = half * 2;
+      vx = clamp(x - half, -196, 196 - vw);
+      vz = clamp(z - half, -196, 172 - vh);
+    }
   }
   attr(miniSvg, "viewBox", `${vx.toFixed(1)} ${vz.toFixed(1)} ${vw} ${vh}`);
   attr($("miniPlayer"), "transform", pos(x,z) + ` rotate(${-actualYaw * 180 / P})`);
   const g = state.goal;
-  const inSouth = x >= 29 && x <= 75 && z >= 5 && z <= 37;
-  const inNorth = x >= 29 && x <= 75 && z >= -31 && z <= -9;
-  const inAqua = x >= AQUA_X - 9.5 && x <= AQUA_X + 9.5 && z >= AQUA_Z - 5.5 && z <= AQUA_Z + 6.5;
-  const inPier = x >= PIER_LANTERN_X - 4.5 && x <= PIER_FISH_X + 5.5 && z > 63.2 && z <= 70;
-  const inFurn = x >= FURN_SHOP_X - 8 && x <= FURN_SHOP_X + 8 && z >= FURN_SHOP_Z - 5 && z <= FURN_SHOP_Z + 7.5;
-  const spotName = inSouth ? "柚灯动物园 · 南园" : inNorth ? "柚灯动物园 · 北园" : inAqua ? "白沙水族馆" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
+  let spotName;
+  if (inPark) {
+    spotName = oasisLakeFactor(x, z) < 1.15 ? "白鹭湿地大湖"
+      : x < -10 && z < -10 ? "西北 · 阳光萌宠大牧场"
+      : x < -10 && z > 10 ? "西南 · 热带疏林大草原"
+      : x > 50 && z > 50 ? "东南 · 南极极地冰湾"
+      : x > 10 && z > 10 ? "东南 · 温泉水泽与浅滩"
+      : x > 50 && z < -40 ? "东北 · 秋枫梅花鹿林"
+      : x > 10 && z < -10 ? "东北 · 东方青竹海山谷"
+      : "柚灯湿地绿洲 · 主环道";
+  } else {
+    const inSouth = x >= 29 && x <= 75 && z >= 5 && z <= 37;
+    const inNorth = x >= 29 && x <= 75 && z >= -31 && z <= -9;
+    const inAqua = x >= AQUA_X - 9.5 && x <= AQUA_X + 9.5 && z >= AQUA_Z - 5.5 && z <= AQUA_Z + 6.5;
+    const inPier = x >= PIER_LANTERN_X - 4.5 && x <= PIER_FISH_X + 5.5 && z > 63.2 && z <= 70;
+    const inFurn = x >= FURN_SHOP_X - 8 && x <= FURN_SHOP_X + 8 && z >= FURN_SHOP_Z - 5 && z <= FURN_SHOP_Z + 7.5;
+    spotName = inSouth ? "湿地绿洲 · 南门广场" : inNorth ? "湿地绿洲 · 北门广场" : inAqua ? "白沙水族馆" : inPier ? "白沙垂钓与河灯台" : inFurn ? "拾木旧物家具行" : zones[zone(x, z)];
+  }
   const infoText = spotName +
     (g ? ` → ${g.name} ${Math.round(hypot(g.x - x, g.z - z))}m` : "");
   if (miniInfo.textContent !== infoText) miniInfo.textContent = infoText;
@@ -297,6 +354,56 @@ miniZoomBtn.onclick = () => {
 };
 
 function guide() {
+  if (state.inPark) {
+    const { x, z } = state;
+    const spots = [
+      ["🌿 白鹭湿地湖心亭（大湖中心）", 0, 0],
+      ["🐘 踩踩背 · 西南疏林大草原", ...faunaPosition("caicaibei")],
+      ["🦒 高高 · 3.2m 长颈鹿天空栈道", -52, 71],
+      ["🐷 猪皮 · 西北风车大牧场", ...faunaPosition("zhupi")],
+      ["🦙 毛球 · 阳光牧场羊驼草丘", ...faunaPosition("maoqiu")],
+      ["🐰 三叶草兔丘（三只垂耳兔）", -46, -44],
+      ["🍊 柚墩墩 · 东南岩石温泉溪谷", 44, 41.5],
+      ["🦩 粉红火烈鸟 · 红树浅水泻湖", 64, 44],
+      ["🇦🇺 平平 · 澳洲鹅卵石清溪", 46, 72.5],
+      ["🐧 摇摇晃晃 · 南极极地冰岩湾", 82, 74],
+      ["🐼 团团 · 东北四川翠竹海", 34, -41.5],
+      ["🍎 红豆 · 树冠高木桥廊", 52, -41.8],
+      ["🇲🇬 条条 · 猴面包树阳光坡", 38, -74.5],
+      ["🦌 苔苔与小鹿 · 35m 秋枫鹿林", ...faunaPosition("taitai")],
+      ["🇳🇿 毛猕猴 · 蕨类苔藓幽谷", ...faunaPosition("kiwi")],
+      ["🦉 咕咕 · 林间守望树屋", 88, -31.5],
+    ];
+    const svg = `<svg viewBox="-124 -124 248 248" class="atlas">${oasisMiniSvg}` +
+      (state.goal ? `<circle cx="${state.goal.x}" cy="${state.goal.z}" r="7" fill="none" stroke="#af3134" stroke-width="2.5"/>` : "") +
+      `<circle cx="${x}" cy="${z}" r="5.5" fill="#e44c37" stroke="#fff" stroke-width="2"/></svg>`;
+    sheet(
+      "🌿 柚灯城市湿地绿洲大公园 · 57,600㎡",
+      `<p>无马路纯自然生态绿洲，四面设东南西北木闸门连通全城。点击任意生态区可标记方向或直接漫步前往。</p>${svg}` +
+      `<h3>🐾 6 大专属生态区与 17 位伙伴</h3><div class="tiles">` +
+      spots.map(([n], i) => `<button data-ospot="${i}">${n}</button>`).join("") +
+      `<button id="openFauna">📖 打开《柚灯生物手账》</button></div>` +
+      `<h3>🚪 东南西北四大生态闸门（返回城市）</h3><div class="tiles">` +
+      OASIS_GATES.map((g) => `<button data-ogate="${g.id}">🚪 ${g.name} → ${g.cityLabel}</button>`).join("") +
+      `</div>`,
+    );
+    paper.scrollTop = 0;
+    if ($("openFauna")) $("openFauna").onclick = faunaBook;
+    paper.querySelectorAll("[data-ospot]").forEach((el) => (el.onclick = () => {
+      const [n, sx, sz] = spots[+el.dataset.ospot];
+      panel(n, `直线距离约 ${Math.round(hypot(sx - x, sz - z))} 米。`, [
+        ["标记方向（跟随箭头散步）", () => { state.goal = { name: n, x: sx, z: sz }; exit(); tell("已标记 " + n); }],
+        ["乘坐绿洲观光车直达附近", () => {
+          const tx = clamp(sx, -108, 108), tz = clamp(sz, -108, 108);
+          state.x = tx; state.z = tz;
+          if (!oasisValid(state.x, state.z)) { state.x = 0; state.z = 0; }
+          invalidateCamera(); exit(); tell("已抵达 " + n); save();
+        }],
+      ]);
+    }));
+    paper.querySelectorAll("[data-ogate]").forEach((el) => (el.onclick = () => { exit(); exitOasis(el.dataset.ogate); }));
+    return;
+  }
   let x = aboard?.x ?? (state.inRoom ? homes[state.roomId][1] : state.x),
     z = aboard?.z ?? (state.inRoom ? homes[state.roomId][2] : state.z);
   let targets = [],
@@ -352,17 +459,12 @@ function guide() {
       (g ? "目标　" + g.name : "") +
       "</p>" +
       svg +
-      '<h3>🐾 柚灯立体动物园（南北双园 · 18 伙伴）</h3><div class="tiles">' +
-      route("🌳 南园主门 · 草原与水泽", 52, 35.4) +
-      route("🎋 北园主门 · 竹林与奇珍", 52, -9.8) +
-      route("🐘 踩踩背（亚洲象）", ...faunaPosition("caicaibei")) +
-      route("🦒 高高（长颈鹿高台）", ...faunaPosition("gaogao")) +
-      route("🐷 猪皮（自由小猪）", ...faunaPosition("zhupi")) +
-      route("🐼 团团（中国大熊猫）", ...faunaPosition("tuantuan")) +
-      route("🇲🇬 条条（环尾狐猴）", ...faunaPosition("tiaotiao")) +
-      route("🇳🇿 毛猕猴（奇异鸟）", ...faunaPosition("kiwi")) +
-      route("🇦🇺 平平（鸭嘴兽）", ...faunaPosition("pingping")) +
-      route("🇦🇶 摇摇晃晃（冰岩企鹅）", ...faunaPosition("penguins")) +
+      '<h3>🌿 柚灯城市湿地绿洲大公园（57,600㎡ 无马路 · 四门直达）</h3><div class="tiles">' +
+      route("🚪 南闸门（中央电车大道）", 52, 35.4) +
+      route("🚪 北闸门（北苑/松庭南口）", 52, -9.8) +
+      route("🚪 西闸门（井巷 16 号北园）", -140, -45) +
+      route("🚪 东闸门（万语街夜市北口）", 112, -45) +
+      '<button id="enterOasisNow">🌿 立即推开南闸门进入大公园</button>' +
       '<button id="openFauna">📖 打开全部 18 种生物手账</button>' +
       "</div>" +
       '<h3>🏛 亲水水族 · 垂钓河灯 · 旧物家具</h3><div class="tiles">' +
@@ -420,6 +522,7 @@ function guide() {
   paper.scrollTop = 0;
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
   if ($("openAqua")) $("openAqua").onclick = aquaBook;
+  if ($("enterOasisNow")) $("enterOasisNow").onclick = () => { exit(); enterOasis("south"); };
   paper.querySelectorAll("[data-tour]").forEach(
     (el) =>
       (el.onclick = () => {
@@ -546,4 +649,5 @@ function survey(i) {
   paper.scrollTop = 0;
   if ($("openFauna")) $("openFauna").onclick = faunaBook;
   if ($("openAqua")) $("openAqua").onclick = aquaBook;
+  if ($("enterOasisNow")) $("enterOasisNow").onclick = () => { exit(); enterOasis("south"); };
 }

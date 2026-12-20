@@ -50,6 +50,7 @@ const def = () => ({
   bike: null,
   facing: 2.68,
   inRoom: false,
+  inPark: false,
 });
 let state = def(),
   auto = false,
@@ -96,8 +97,9 @@ function readSave(raw) {
         (f.extra === undefined || (Array.isArray(f.extra) && f.extra.length <= 8 &&
           f.extra.every(a => record(a) && typeof a.id === "string" && point(a) && Number.isInteger(a.r) && a.r >= 0 && a.r <= 3))) &&
         (!f.guest || (point(f.guest) && indexOfList(residents, f.guest.id))))) throw Error("无效的生活记录");
-  for (const k of ["camLock", "miniMap", "miniZoom", "comfort"])
+  for (const k of ["camLock", "miniMap", "miniZoom", "comfort", "inPark"])
     if (typeof out[k] !== "boolean") out[k] = defaults[k];
+  if (out.inPark && (out.inRoom || out.layer)) out.inPark = false;
   out.fauna = record(v.fauna)
     ? Object.fromEntries(Object.entries(v.fauna).filter(([k, n]) => typeof k === "string" && Number.isSafeInteger(n) && n >= 0))
     : {};
@@ -217,11 +219,12 @@ function choose(id) {
 }
 function space() {
   layers.forEach(
-    (o, i) => (o.visible = !state.inRoom && (slice || state.layer === i)),
+    (o, i) => (o.visible = !state.inRoom && !state.inPark && (slice || state.layer === i)),
   );
-  sections.visible = slice;
-  r.clippingPlanes = slice ? [new T.Plane(new V(0, 0, -1), 48)] : [];
+  sections.visible = slice && !state.inPark;
+  r.clippingPlanes = slice && !state.inPark ? [new T.Plane(new V(0, 0, -1), 48)] : [];
   inside.visible = state.inRoom;
+  if (typeof oasisRoot !== "undefined" && oasisRoot) oasisRoot.visible = !!state.inPark;
   showHome();
   dirty = true;
 }
@@ -238,6 +241,7 @@ for (let i = 0; i < 10; i++) spawn(i, 0, 0, 0);
 choose(state.id);
 space();
 function valid(x, z, rad = 0.277, yard = false) {
+  if (!yard && state.inPark && typeof oasisValid === "function") return oasisValid(x, z, rad);
   if (!yard && climb(x, z, rad)) return true;
   if (!yard && state.upper && abs(state.x) < 12) return false;
   if (!yard && !state.inRoom && state.layer) return underground(x, z, rad);
@@ -367,10 +371,18 @@ function bikePoint() {
   return a.sort((a, b) => distance(a) - distance(b))[0];
 }
 function canBorrow() {
-  return !state.inRoom && state.layer === 0 && !state.upper && !aboard && !ride && !seat &&
+  return !state.inRoom && !state.inPark && state.layer === 0 && !state.upper && !aboard && !ride && !seat &&
     distance(bikePoint()) < 2.322;
 }
 function options() {
+  if (state.inPark) {
+    if (seat) return [{ k: "E", name: "起身", fn: rise }];
+    const spot = [
+      ...parkOptions(),
+      ...(typeof cozyOptions === "function" ? cozyOptions() : []),
+    ].sort((a, b) => distance(a) - distance(b))[0];
+    return spot ? [{ ...spot, k: "E" }] : [];
+  }
   if (state.upper)
     return [
       {
@@ -602,38 +614,49 @@ function step(dt) {
   at(hero, state.x, h + jump, state.z);
   hero.rotation.y = state.facing;
   hero.act(elapsed, d, dt, mode);
-  if (!state.inRoom) {
+  if (!state.inRoom && !state.inPark) {
+    bike.visible = true;
     let a = ride ? state : state.bike || rack;
     at(bike, a.x, ride ? h : 0.08 + archY(a.x, a.z), a.z);
     if (ride) {
       bike.rotation.y = state.facing;
       bike.spin(d);
     }
+  } else {
+    bike.visible = false;
   }
 }
 function world(dt) {
-  transit(dt);
-  incidents();stage5();
-  swoop();
-  roomThings();visitor5();
+  if (!state.inPark) {
+    transit(dt);
+    incidents();stage5();
+    swoop();
+    roomThings();visitor5();
+  }
   const t = elapsed;
-  hearts5();life(dt);textureSound5();
+  if (!state.inPark) {
+    hearts5();life(dt);textureSound5();
+  }
   sounds();
   neighbourhoodSound();
-  if (!state.item.摸猫 || state.item.摸猫 < 2) at(kitty, -147, 0.08, -19.89);
-  kitty.tick(t * (kitty.happy > t ? 3 : 1));
-  kitty.rotation.y = 2;
-  at(other, 40 + 0.8 * sin(t), 0.09, 103);
-  other.tick(t);
+  if (!state.inPark) {
+    if (!state.item.摸猫 || state.item.摸猫 < 2) at(kitty, -147, 0.08, -19.89);
+    kitty.tick(t * (kitty.happy > t ? 3 : 1));
+    kitty.rotation.y = 2;
+    at(other, 40 + 0.8 * sin(t), 0.09, 103);
+    other.tick(t);
+  }
   tickPark(dt);
-  if (typeof tickLiving === "function") tickLiving(dt);
+  if (typeof tickLiving === "function" && !state.inPark) tickLiving(dt);
   if (typeof tickCozy === "function") tickCozy(dt);
-  gate.visible = !(state.mask & 1);
-  passage.visible = !gate.visible;
-  link.visible = !!(state.mask & 2);
-  let site = front.get("studio");
-  site.empty.visible = !(state.mask & 4);
-  if (!state.inRoom && !state.layer && !aboard && !vista) {
+  if (!state.inPark) {
+    gate.visible = !(state.mask & 1);
+    passage.visible = !gate.visible;
+    link.visible = !!(state.mask & 2);
+    let site = front.get("studio");
+    site.empty.visible = !(state.mask & 4);
+  }
+  if (!state.inRoom && !state.inPark && !state.layer && !aboard && !vista) {
     let j = zone(),
       p = A.places[j];
     if (

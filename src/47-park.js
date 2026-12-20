@@ -1,45 +1,168 @@
-// 柚灯立体生态动物园（南北双园 ~2,000㎡ · 6 大地域微生态 · 2.2m 高架长颈鹿栈台 · 16 种全可交互动物）
+// 柚灯城市湿地绿洲大公园（240m × 240m = 57,600㎡ 专属无马路生态保护区 · 东南西北四座实体木闸门 · 6 大主题生态地形 · 全员平滑巡游防抖动）
 const PARK_X = 52, PARK_Z = 20.5;
 const NORTH_PARK_X = 52, NORTH_PARK_Z = -20;
+const OASIS_HALF = 120;
 
-// 2.2m 高架观景木栈台与缓坡木梯高度函数（被 46-relief.js footY 调用）
+// 东南西北四大生态闸门映射（绿洲内部坐标 ↔ 城市四处入口坐标）
+const OASIS_GATES = [
+  { id: "south", name: "南门 · 湿地主闸门", ox: 0, oz: 112, orot: 0, cx: 52, cz: 35.4, exitX: 52, exitZ: 36.8, cityLabel: "中央电车大道 · 水族馆北" },
+  { id: "north", name: "北门 · 竹林山门", ox: 0, oz: -112, orot: P, cx: 52, cz: -9.8, exitX: 52, exitZ: -8.6, cityLabel: "北苑 · 松庭南口" },
+  { id: "west", name: "西门 · 井巷花园门", ox: -112, oz: 0, orot: P / 2, cx: -140, cz: -45, exitX: -140, exitZ: -43.4, cityLabel: "井巷 16 号北园" },
+  { id: "east", name: "东门 · 万语林荫门", ox: 112, oz: 0, orot: -P / 2, cx: 112, cz: -45, exitX: 112, exitZ: -43.4, cityLabel: "万语街夜市北口" },
+];
+
+// 城内南门入口广场保留 2.2m 观星高台（兼容晴夜观星许愿）
 function parkDeckY(x, z) {
-  // 平台主体：x∈[32.6, 38.6], z∈[24.0, 29.6]
   if (x >= 32.5 && x <= 38.7 && z >= 23.9 && z <= 29.7) return 2.2;
-  // 东侧缓坡木梯：x∈[38.6, 45.2], z∈[25.4, 28.6]
   if (x > 38.6 && x <= 45.3 && z >= 25.3 && z <= 28.7)
     return 2.2 * clamp((45.2 - x) / (45.2 - 38.6), 0, 1);
   return 0;
 }
 
+// ======================== 绿洲专属 3D 起伏地形与天空栈道高度函数 ========================
+function oasisLakeFactor(x, z) {
+  return hypot(x / 35, z / 27);
+}
+function onOasisBridge(x, z) {
+  // 中央十字 6.4m 宽亲水木栈桥 + 湖心 9.5m 观鸟岛
+  if (hypot(x, z) < 9.6) return true;
+  if (abs(x) < 3.4 && abs(z) < 33) return true;
+  if (abs(z) < 3.4 && abs(x) < 40) return true;
+  return false;
+}
+function oasisSkywalkY(x, z) {
+  // 西南热带草原 3.2m 长颈鹿天空观景栈台（主台 x∈[-74,-62], z∈[66,76] + 东侧宽缓木梯 x∈[-62,-48], z∈[68.5,73.5]）
+  if (x >= -74.2 && x <= -61.8 && z >= 65.8 && z <= 76.2) return 3.2;
+  if (x > -61.8 && x <= -47.8 && z >= 68.3 && z <= 73.7)
+    return 3.2 * clamp((-48 - x) / (-48 - -62), 0, 1);
+  return 0;
+}
+function oasisTerrain(x, z) {
+  const lf = oasisLakeFactor(x, z);
+  const isl = max(0, 1 - hypot(x, z) / 10.5);
+  // 中央白鹭湿地大湖盆地
+  const basin = lf < 1.18 ? -1.15 * grade(1.18 - lf, 0, 0.42) * (1 - isl) : 0;
+  const islandLift = isl * 0.42;
+  // 四象限自然丘陵（远离主干道与湖岸处柔和隆起）
+  const clearAxis = grade(min(abs(x), abs(z)), 5.5, 16);
+  const clearLake = grade(lf, 1.05, 1.45);
+  const nwHill = x < 0 && z < 0 ? 1.55 * grade(-x, 18, 86) * grade(-z, 18, 86) * (0.7 + 0.3 * sin(x * 0.06) * cos(z * 0.06)) : 0;
+  const neValley = x > 0 && z < 0 ? 2.25 * grade(x, 18, 96) * grade(-z, 18, 96) * (0.75 + 0.25 * sin(x * 0.05 + z * 0.05)) : 0;
+  const swSavanna = x < 0 && z > 0 ? 1.15 * grade(-x, 22, 92) * grade(z, 22, 92) : 0;
+  const seCoast = x > 0 && z > 0 ? 0.85 * grade(x, 42, 98) * grade(z, 42, 98) : 0;
+  const rim = grade(max(abs(x), abs(z)), 108, 124) * 1.4;
+  return basin + islandLift + clearAxis * clearLake * (nwHill + neValley + swSavanna + seCoast) + rim;
+}
+function oasisFootY(x, z) {
+  const sky = oasisSkywalkY(x, z);
+  if (sky > 0.01) return oasisTerrain(-55, 71) + sky;
+  if (onOasisBridge(x, z) && oasisLakeFactor(x, z) < 1.12) return max(0.28, oasisTerrain(x, z));
+  return max(-0.08, oasisTerrain(x, z));
+}
+
+// 18 位生物手账元数据（全部栖息于 5.7 万㎡ 湿地绿洲 6 大生态区 + 井巷橘猫柚皮）
 const faunaMeta = [
-  // 南园 · 草原萌宠与南半球水泽
-  ["caicaibei", "踩踩背", "亚洲象", "南园西草原", "爱扇大耳朵、帮街坊轻踩松肩，雨天躲在木棚下甩水珠。"],
-  ["gaogao", "高高", "长颈鹿", "南园高架观景台", "走上 2.2 米木栈台正好与它平视，低头吃嫩叶时会轻蹭手心。"],
-  ["zhupi", "猪皮", "小猪", "南园中央 / 傍晚去 16 号", "和橘猫柚皮齐名的自由小猪，喂完零食会颠颠地跟你散步，雨天戴小荷叶帽。"],
-  ["maoqiu", "毛球", "安第斯羊驼", "南园阳光草坪", "圆滚滚奶油卷毛，梳毛开心时会连蹦三下、调皮吐出一串亮晶晶泡泡。"],
-  ["rabbits", "三只垂耳兔", "垂耳兔", "南园兔兔草丘", "住在小木洞草丘边，听见胡萝卜脆响会三只一起蹦跳围拢过来。"],
-  ["youdun", "柚墩墩与小橘", "南美水豚一家", "南园温泉石池", "大水豚顶大柚子、小水豚顶小橘子，泡在冒热气的石池里稳如泰山。"],
-  ["qiaoqiao", "敲敲", "海獭", "南园荷塘栈桥", "最爱在木桩旁仰泳拍肚皮，递给它一枚贝壳就会叮叮当当敲起来。"],
-  ["ducks", "荷塘小鸭", "水鸭", "南园荷花塘", "一黄一绿两只圆滚滚小鸭，顺着栈桥在睡莲间慢悠悠画圈。"],
-  ["flamingos", "粉红火烈鸟", "热带火烈鸟", "南园东浅滩", "三只优雅单脚站立的粉红火烈鸟，投喂小虾后会同步展翅轻舞。"],
-  ["pingping", "平平", "澳洲鸭嘴兽", "南园鹅卵石溪湾", "来自南半球的珍稀萌宠，宽扁鸭嘴加扁尾巴，轻点水面就翻身仰泳。"],
-  ["penguins", "摇摇与晃晃", "冰岩企鹅", "南园东南冰岩池", "金眉跳岩企鹅与毛绒幼崽，抛一条小银鱼就会拍翅冲过来并滑下冰岩。"],
-  // 北园 · 竹林山地与地域奇珍
-  ["tuantuan", "团团", "中国大熊猫", "北园青竹林", "四川竹林里的黑白滚滚，递一根鲜竹笋就会抱在怀里幸福打滚。"],
-  ["hongdou", "红豆", "小熊猫", "北园高木栖架", "蓬松条纹大尾巴，举起甜苹果就会沿着斜木桥溜下来双爪站立讨食。"],
-  ["tiaotiao", "条条", "马达加斯加环尾狐猴", "北园猴面包树石台", "高翘黑白环纹长尾，最经典的名场面是张开双臂盘腿面朝太阳打坐！"],
-  ["taitai", "苔苔与小鹿", "东亚梅花鹿", "北园秋枫坡", "一大一小两只背带奶油斑点的梅花鹿，喂食后会像奈良鹿一样鞠躬点头。"],
-  ["kiwi", "毛猕猴", "新西兰奇异鸟", "北园蕨类苔藓林", "罕见圆绒毛无翅长嘴萌鸟，撒一小撮苔藓虫干就会嗒嗒啄食吹起清脆哨音。"],
-  ["gugu", "咕咕", "树屋猫头鹰", "北园树洞灯塔", "白天眯眼打盹，天黑树屋亮灯后睁大金黄圆眼，爱分享城里今晚的小道消息。"],
-  // 井巷老朋友
-  ["youpi", "柚皮", "橘猫", "井巷 16 号门前", "最爱眯眼打呼噜，傍晚常常等猪皮过来面对面贴贴。"],
+  ["caicaibei", "踩踩背", "亚洲象", "绿洲西南 · 热带疏林大草原", "在辽阔金绿大草原漫步、爱在榕树遮阳棚下帮街坊轻踩松肩，雨天会快乐甩水珠。"],
+  ["gaogao", "高高", "长颈鹿", "绿洲西南 · 3.2 米天空栈道", "四周环绕高大金合欢树，走上 3.2 米天空观景台正好与它四目平视！"],
+  ["zhupi", "猪皮", "小猪", "绿洲西北 · 阳光风车大牧场", "在专属围栏大牧场里撒欢的粉扑扑小猪，喂完零食会陪你在园内散步，到了大闸门会懂事停步目送。"],
+  ["maoqiu", "毛球", "安第斯羊驼", "绿洲西北 · 阳光牧场草丘", "圆滚滚奶油卷毛，在宽阔牧场草坡上悠闲溜达，梳毛开心时会连蹦三下吐泡泡。"],
+  ["rabbits", "三只垂耳兔", "垂耳兔", "绿洲西北 · 三叶草兔丘群", "住在整片三叶草山丘木洞里，听见胡萝卜脆响会三只一起蹦跳围拢过来。"],
+  ["youdun", "柚墩墩与小橘", "南美水豚一家", "绿洲东南 · 岩石温泉溪谷", "大水豚顶大柚子、小水豚顶小橘子，泡在整片冒热气的露天温泉石池里稳如泰山。"],
+  ["qiaoqiao", "敲敲", "海獭", "中央白鹭湿地大湖 · 浮木湾", "在宽阔湿地大湖木桩旁仰泳拍肚皮，递给它一枚贝壳就会叮叮当当敲起来。"],
+  ["ducks", "荷塘小鸭群", "水鸭", "中央白鹭湿地大湖 · 睡莲滩", "四只圆滚滚的小鸭在 60 米大湖的睡莲与木栈桥间慢悠悠画圈游水。"],
+  ["flamingos", "粉红火烈鸟群", "热带火烈鸟", "绿洲东南 · 红树浅水泻湖", "五只优雅单脚站立的粉红火烈鸟，投喂小虾后会同步展开粉色双翼轻舞。"],
+  ["pingping", "平平", "澳洲鸭嘴兽", "绿洲东南 · 鹅卵石清溪", "来自南半球的珍稀萌宠，在清澈溪谷与鹅卵石间悠然游弋，轻点水面就翻身仰泳。"],
+  ["penguins", "摇摇与晃晃", "冰岩企鹅家族", "绿洲东南 · 南极冰岩海湾", "金眉跳岩企鹅与毛绒幼崽守着整座冰岩海湾，抛一条小银鱼就会从长冰滑梯哧溜滑进海里！"],
+  ["tuantuan", "团团", "中国大熊猫", "绿洲东北 · 翠竹海溪谷", "栖息在郁郁葱葱的大片青竹山谷里，递一根鲜竹笋就会抱在怀里幸福打滚。"],
+  ["hongdou", "红豆", "小熊猫", "绿洲东北 · 树冠木桥廊", "蓬松条纹大尾巴，举起甜苹果就会在竹林高木廊桥上直立起身双爪讨食。"],
+  ["tiaotiao", "条条", "马达加斯加环尾狐猴", "绿洲东北 · 猴面包树阳光坡", "高翘黑白环纹长尾，最爱在大猴面包树石台上张开双臂盘腿面朝太阳打坐！"],
+  ["taitai", "苔苔与小鹿", "东亚梅花鹿", "绿洲东北 · 35 米秋枫鹿林", "一大一小两只背带奶油斑点的梅花鹿，在连绵红枫林斜坡优雅漫步，喂食后会温柔鞠躬点头。"],
+  ["kiwi", "毛猕猴", "新西兰奇异鸟", "绿洲东北 · 蕨类苔藓幽谷", "罕见圆绒毛无翅长嘴萌鸟，在静谧蕨类幽谷里嗒嗒啄食并吹起清脆口哨。"],
+  ["gugu", "咕咕", "树屋猫头鹰", "绿洲东北 · 林间守望树屋", "栖息在俯瞰山谷的高大松木树屋里，天黑亮灯后睁大金黄圆眼分享城中趣事。"],
+  ["youpi", "柚皮", "橘猫", "城内 · 井巷 16 号门前", "井巷最爱眯眼打呼噜的橘猫老朋友，始终守在 16 号温暖的门廊前。"],
 ];
 
+let oasisRoot = null;
 let parkState = null;
 
-// ======================== 动物程序化建模（绘本低多边形画风） ========================
+// ======================== 平滑无抖动动物巡游引擎（彻底消除鹿角与四肢高频启停抖动） ========================
+function smoothAngleStep(cur, target, maxRate, dt) {
+  const diff = atan2(sin(target - cur), cos(target - cur));
+  const step = clamp(diff, -maxRate * dt, maxRate * dt);
+  return cur + step;
+}
 
+function createWanderAI(x, z, boxBounds, waitMin = 3.0, waitMax = 6.0) {
+  return {
+    tx: x,
+    tz: z,
+    bounds: boxBounds, // [x1, x2, z1, z2]
+    wait: 1.2 + rand() * 2.8,
+    waitMin,
+    waitMax,
+    moving: false,
+    blend: 0,
+  };
+}
+
+function pickWanderTarget(obj, ai) {
+  const [x1, x2, z1, z2] = ai.bounds;
+  for (let tries = 0; tries < 10; tries++) {
+    const nx = x1 + rand() * (x2 - x1);
+    const nz = z1 + rand() * (z2 - z1);
+    if (hypot(nx - obj.position.x, nz - obj.position.z) >= min(6.5, hypot(x2 - x1, z2 - z1) * 0.35)) {
+      if (oasisLakeFactor(nx, nz) > 1.18) {
+        ai.tx = nx;
+        ai.tz = nz;
+        return;
+      }
+    }
+  }
+  ai.tx = (x1 + x2) * 0.5;
+  ai.tz = (z1 + z2) * 0.5;
+}
+
+function stepWander(obj, speed, turnRate, dt, overrideTarget = null) {
+  const ai = obj.ai;
+  if (overrideTarget) {
+    ai.tx = overrideTarget.x;
+    ai.tz = overrideTarget.z;
+    const d0 = hypot(ai.tx - obj.position.x, ai.tz - obj.position.z);
+    // 滞回区间防启停抖动（超过 2.3m 才起步，进入 1.3m 才停稳）
+    if (!ai.moving && d0 > (overrideTarget.startDist ?? 2.2)) ai.moving = true;
+    else if (ai.moving && d0 < (overrideTarget.stopDist ?? 1.25)) ai.moving = false;
+  } else {
+    if (!ai.moving) {
+      ai.wait -= dt;
+      if (ai.wait <= 0) {
+        pickWanderTarget(obj, ai);
+        ai.moving = true;
+      }
+    } else {
+      const d = hypot(ai.tx - obj.position.x, ai.tz - obj.position.z);
+      if (d < 0.55) {
+        ai.moving = false;
+        ai.wait = ai.waitMin + rand() * (ai.waitMax - ai.waitMin);
+      }
+    }
+  }
+  // 步态权重平滑淡入淡出（永不瞬间硬切 0/1）
+  ai.blend += ((ai.moving ? 1 : 0) - ai.blend) * min(1, dt * 3.8);
+  const dx = ai.tx - obj.position.x, dz = ai.tz - obj.position.z;
+  const dist = hypot(dx, dz);
+  if (dist > 0.35 && ai.blend > 0.02) {
+    const desiredYaw = atan2(dx, dz);
+    obj.rotation.y = smoothAngleStep(obj.rotation.y, desiredYaw, turnRate, dt);
+    const step = min(dist, speed * ai.blend * dt);
+    obj.position.x += (dx / dist) * step;
+    obj.position.z += (dz / dist) * step;
+  }
+  // 贴合绿洲起伏地形高度
+  obj.position.y = oasisFootY(obj.position.x, obj.position.z) + 0.04;
+  return ai.blend;
+}
+
+// ======================== 动物程序化建模（全部采用平滑 blend 步态，杜绝抖动） ========================
 function buildElephant(parent) {
   portrait = true;
   const o = group(parent);
@@ -101,33 +224,36 @@ function buildElephant(parent) {
   o.happyUntil = 0;
   o.massageUntil = 0;
   o.sprayStart = -99;
-  o.tick = (t, moving, rain, night) => {
+  o.tick = (t, blend, rain, night, dt = 0.016) => {
     const massaging = t < o.massageUntil;
     const happy = t < o.happyUntil || massaging;
-    const sleep = night && !happy && !moving;
-    body.position.y = sleep ? 0.84 + 0.025 * sin(t * 1.4) : 1.12 + (massaging ? 0.07 * abs(sin(t * 7)) : 0.025 * sin(t * 2.1));
-    head.rotation.x = sleep ? 0.25 : happy ? -0.16 + 0.1 * sin(t * 6) : 0.04 * sin(t * 1.6);
-    head.rotation.y = sleep ? 0 : 0.18 * sin(t * 0.9);
-    bird.position.y = 0.84 + (happy ? 0.1 * abs(sin(t * 8)) : 0.02 * sin(t * 3));
+    const sleep = night && !happy && blend < 0.1;
+    const targetBodyY = sleep ? 0.84 + 0.025 * sin(t * 1.4) : 1.12 + (massaging ? 0.07 * abs(sin(t * 6.5)) : 0.025 * sin(t * 2.0));
+    body.position.y += (targetBodyY - body.position.y) * min(1, dt * 6);
+    const targetHeadX = sleep ? 0.22 : happy ? -0.15 + 0.08 * sin(t * 5) : 0.04 * sin(t * 1.4);
+    head.rotation.x += (targetHeadX - head.rotation.x) * min(1, dt * 5);
+    head.rotation.y = sleep ? 0 : 0.16 * sin(t * 0.75);
+    bird.position.y = 0.84 + (happy ? 0.09 * abs(sin(t * 7)) : 0.02 * sin(t * 2.8));
     for (const [e, s] of ears) {
-      const flap = happy ? 0.42 * sin(t * 7.5) : sleep ? 0.04 * sin(t * 1.2) : 0.16 * sin(t * 2.1);
+      const flap = happy ? 0.38 * sin(t * 6.5) : sleep ? 0.04 * sin(t * 1.2) : 0.14 * sin(t * 1.8);
       e.rotation.y = s * (-0.28 + flap);
     }
     for (let i = 0; i < trunk.length; i++) {
-      trunk[i].rotation.x = happy ? -0.34 - 0.18 * sin(t * 7 + i * 0.5)
-        : rain ? -0.15 + 0.16 * sin(t * 4.5 + i * 0.4)
+      const tx = happy ? -0.32 - 0.16 * sin(t * 6 + i * 0.5)
+        : rain ? -0.14 + 0.14 * sin(t * 4 + i * 0.4)
         : sleep ? 0.22 + 0.05 * sin(t * 1.4 + i)
-        : 0.08 + 0.11 * sin(t * 1.8 + i * 0.6);
+        : 0.08 + 0.1 * sin(t * 1.6 + i * 0.6);
+      trunk[i].rotation.x += (tx - trunk[i].rotation.x) * min(1, dt * 6);
     }
-    tail.rotation.z = 0.24 * sin(t * (happy ? 6 : 2.5));
+    tail.rotation.z = 0.22 * sin(t * (happy ? 5.5 : 2.2));
     for (const [lg, ph, frontLeg] of legs) {
-      if (sleep) { lg.rotation.x = frontLeg ? -0.55 : 0.55; lg.position.y = 0.42; }
+      if (sleep) { lg.rotation.x += ((frontLeg ? -0.55 : 0.55) - lg.rotation.x) * min(1, dt * 5); lg.position.y = 0.44; }
       else if (massaging && frontLeg) {
-        const lift = max(0, sin(t * 7.5 + (ph > 0 ? 0 : P)));
-        lg.rotation.x = -0.68 * lift;
-        lg.position.y = 0.62 + 0.22 * lift;
+        const lift = max(0, sin(t * 6.5 + (ph > 0 ? 0 : P)));
+        lg.rotation.x = -0.65 * lift;
+        lg.position.y = 0.62 + 0.2 * lift;
       } else {
-        lg.rotation.x = moving ? 0.34 * sin(t * 4.2 + ph) : 0;
+        lg.rotation.x = blend * 0.32 * sin(t * 3.8 + ph);
         lg.position.y = 0.62;
       }
     }
@@ -148,35 +274,35 @@ function buildGiraffe(parent) {
   portrait = true;
   const o = group(parent);
   const gold = 0xf2c66d, spot = 0x9e582c;
-  const body = group(o, 0, 1.75, 0);
-  ball(body, gold, 0, 0, 0, 0.82, 0.72, 1.38);
-  for (const [sx, sy, sz] of [[-0.36, 0.12, -0.25], [0.36, 0.08, 0.15], [-0.34, -0.05, 0.3], [0.32, 0.18, -0.35], [0, 0.34, 0.1]])
-    ball(body, spot, sx, sy, sz, 0.18, 0.14, 0.22);
-  // 修长脖颈与头部（总高 ~4.1m，与 2.2m 观景台玩家齐平）
-  const neck = group(body, 0, 0.25, 0.56);
-  cyl(neck, gold, 0, 0.96, 0.18, 0.27, 1.98, 0.78);
-  for (let i = 0; i < 4; i++) ball(neck, spot, (i % 2 ? 1 : -1) * 0.12, 0.35 + i * 0.42, 0.2 + i * 0.02, 0.12, 0.14, 0.12);
-  const head = group(neck, 0, 1.96, 0.28);
-  ball(head, gold, 0, 0.04, 0.16, 0.38, 0.34, 0.62);
-  ball(head, spot, 0, 0.02, 0.46, 0.16, 0.13, 0.12);
+  const body = group(o, 0, 1.9, 0);
+  ball(body, gold, 0, 0, 0, 0.88, 0.78, 1.48);
+  for (const [sx, sy, sz] of [[-0.38, 0.12, -0.25], [0.38, 0.08, 0.15], [-0.36, -0.05, 0.3], [0.34, 0.18, -0.35], [0, 0.36, 0.1]])
+    ball(body, spot, sx, sy, sz, 0.2, 0.15, 0.24);
+  const neck = group(body, 0, 0.28, 0.6);
+  cyl(neck, gold, 0, 1.12, 0.18, 0.28, 2.3, 0.78);
+  for (let i = 0; i < 5; i++) ball(neck, spot, (i % 2 ? 1 : -1) * 0.12, 0.35 + i * 0.42, 0.2 + i * 0.02, 0.13, 0.15, 0.12);
+  const head = group(neck, 0, 2.28, 0.28);
+  ball(head, gold, 0, 0.04, 0.16, 0.4, 0.36, 0.64);
+  ball(head, spot, 0, 0.02, 0.48, 0.16, 0.13, 0.12);
   for (const s of [-1, 1]) {
-    ball(head, ink, s * 0.17, 0.11, 0.24, 0.055);
-    rod(head, spot, [s * 0.09, 0.18, 0.02], [s * 0.11, 0.42, 0], 0.036);
-    ball(head, spot, s * 0.11, 0.44, 0, 0.08);
-    ball(head, gold, s * 0.24, 0.12, -0.04, 0.18, 0.09, 0.09);
+    ball(head, ink, s * 0.18, 0.11, 0.25, 0.055);
+    rod(head, spot, [s * 0.09, 0.18, 0.02], [s * 0.11, 0.44, 0], 0.036);
+    ball(head, spot, s * 0.11, 0.46, 0, 0.085);
+    ball(head, gold, s * 0.25, 0.12, -0.04, 0.18, 0.09, 0.09);
   }
-  for (const [lx, lz] of [[-0.25, 0.45], [0.25, 0.45], [-0.25, -0.45], [0.25, -0.45]]) {
-    cyl(o, gold, lx, 0.88, lz, 0.14, 1.76, 0.85);
-    cyl(o, spot, lx, 0.08, lz, 0.15, 0.16);
+  for (const [lx, lz] of [[-0.26, 0.48], [0.26, 0.48], [-0.26, -0.48], [0.26, -0.48]]) {
+    cyl(o, gold, lx, 0.96, lz, 0.15, 1.92, 0.85);
+    cyl(o, spot, lx, 0.08, lz, 0.16, 0.16);
   }
   portrait = false;
-  shade(o, 0, 0, 1.4, 2.0, 0.02);
+  shade(o, 0, 0, 1.5, 2.2, 0.02);
   o.happyUntil = 0;
-  o.tick = (t) => {
+  o.tick = (t, dt = 0.016) => {
     const happy = t < o.happyUntil;
-    neck.rotation.x = happy ? 0.42 + 0.08 * sin(t * 5) : 0.06 + 0.07 * sin(t * 1.1);
-    head.rotation.y = happy ? 0.22 * sin(t * 4) : 0.28 * sin(t * 0.7);
-    head.rotation.x = happy ? -0.25 : 0.06 * sin(t * 1.5);
+    const tn = happy ? 0.38 + 0.07 * sin(t * 4.5) : 0.06 + 0.06 * sin(t * 0.9);
+    neck.rotation.x += (tn - neck.rotation.x) * min(1, dt * 4);
+    head.rotation.y = happy ? 0.2 * sin(t * 3.5) : 0.24 * sin(t * 0.65);
+    head.rotation.x += ((happy ? -0.22 : 0.05 * sin(t * 1.2)) - head.rotation.x) * min(1, dt * 4);
   };
   return o;
 }
@@ -217,15 +343,20 @@ function buildPig(parent) {
   shade(o, 0, 0, 0.9, 1.15, 0.02);
   o.happyUntil = 0;
   o.followUntil = 0;
-  o.tick = (t, moving, rain, sleep) => {
+  o.tick = (t, blend, rain, sleep, dt = 0.016) => {
     const happy = t < o.happyUntil;
     leafHat.visible = !!rain;
-    body.position.y = sleep ? 0.24 + 0.014 * sin(t * 2)
-      : 0.34 + (happy ? 0.12 * abs(sin(t * 11)) : moving ? 0.035 * abs(sin(t * 12)) : 0.015 * sin(t * 3.2));
-    head.rotation.x = sleep ? 0.28 : happy ? -0.18 + 0.15 * sin(t * 10) : moving ? 0.08 : 0.14 * sin(t * 2.2);
-    head.rotation.z = happy ? 0.16 * sin(t * 9) : 0.05 * sin(t * 2);
-    tail.rotation.z = sin(t * (happy ? 15 : 6)) * 0.55;
-    for (const [lg, ph] of legs) lg.rotation.x = sleep ? -0.6 : moving || happy ? 0.55 * sin(t * 13 + ph) : 0;
+    const by = sleep ? 0.24 + 0.014 * sin(t * 2)
+      : 0.34 + (happy ? 0.11 * abs(sin(t * 9.5)) : blend * 0.03 * abs(sin(t * 9)) + (1 - blend) * 0.014 * sin(t * 2.8));
+    body.position.y += (by - body.position.y) * min(1, dt * 8);
+    const hx = sleep ? 0.26 : happy ? -0.16 + 0.12 * sin(t * 8) : blend * 0.06 + (1 - blend) * 0.12 * sin(t * 2.0);
+    head.rotation.x += (hx - head.rotation.x) * min(1, dt * 6);
+    head.rotation.z = happy ? 0.14 * sin(t * 7.5) : 0.04 * sin(t * 1.8);
+    tail.rotation.z = sin(t * (happy ? 13 : 5.5)) * 0.5;
+    for (const [lg, ph] of legs) {
+      const targetLeg = sleep ? -0.58 : max(blend, happy ? 0.8 : 0) * 0.48 * sin(t * 10.5 + ph);
+      lg.rotation.x += (targetLeg - lg.rotation.x) * min(1, dt * 10);
+    }
   };
   return o;
 }
@@ -251,17 +382,21 @@ function buildAlpaca(parent) {
     b.visible = false;
     return b;
   });
-  for (const [lx, lz] of [[-0.18, 0.28], [0.18, 0.28], [-0.18, -0.28], [0.18, -0.28]])
-    cyl(o, wool, lx, 0.38, lz, 0.13, 0.76);
+  const legs = [[-0.18, 0.28, 1], [0.18, 0.28, -1], [-0.18, -0.28, -1], [0.18, -0.28, 1]].map(([lx, lz, ph]) => {
+    const lg = group(o, lx, 0.68, lz);
+    cyl(lg, wool, 0, -0.34, 0, 0.13, 0.72);
+    return [lg, ph];
+  });
   portrait = false;
   shade(o, 0, 0, 1.0, 1.3, 0.02);
   o.happyUntil = 0;
   o.bubbleStart = -99;
-  o.tick = (t) => {
+  o.tick = (t, blend = 0) => {
     const happy = t < o.happyUntil;
-    o.position.y = 0.09 + (happy ? 0.22 * abs(sin(t * 9)) : 0);
-    neck.rotation.z = happy ? 0.12 * sin(t * 7) : 0.04 * sin(t * 1.7);
-    head.rotation.y = 0.24 * sin(t * 1.1);
+    body.position.y = 0.78 + (happy ? 0.18 * abs(sin(t * 8)) : blend * 0.025 * abs(sin(t * 5.2)));
+    neck.rotation.z = happy ? 0.1 * sin(t * 6) : 0.035 * sin(t * 1.4);
+    head.rotation.y = 0.2 * sin(t * 0.85);
+    for (const [lg, ph] of legs) lg.rotation.x = blend * 0.34 * sin(t * 5.2 + ph);
     const age = t - o.bubbleStart;
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
@@ -312,8 +447,8 @@ function buildCapybara(parent, scale = 1, fruitCol = yolk) {
   o.happyUntil = 0;
   o.tick = (t) => {
     const happy = t < o.happyUntil;
-    head.rotation.x = happy ? -0.14 + 0.12 * sin(t * 7) : 0.05 * sin(t * 1.4);
-    yuzu.rotation.y = t * (happy ? 2.5 : 0.4);
+    head.rotation.x = happy ? -0.14 + 0.1 * sin(t * 6) : 0.04 * sin(t * 1.2);
+    yuzu.rotation.y = t * (happy ? 2.2 : 0.35);
   };
   return o;
 }
@@ -321,25 +456,28 @@ function buildCapybara(parent, scale = 1, fruitCol = yolk) {
 function buildOtter(parent) {
   portrait = true;
   const o = group(parent);
-  const fur = 0x7c573c, cheek = 0xe8cfb0;
+  const fur = 0x7c5a44, chest = 0xdcc3a1;
   const body = group(o, 0, 0.18, 0);
-  ball(body, fur, 0, 0, 0, 0.32, 0.24, 0.72);
-  ball(body, cheek, 0, -0.04, 0.12, 0.24, 0.16, 0.4);
-  ball(body, fur, 0, 0.06, 0.36, 0.28, 0.24, 0.26);
-  ball(body, cheek, 0, 0.02, 0.46, 0.16, 0.12, 0.1);
-  ball(body, ink, 0, 0.06, 0.51, 0.05);
-  for (const s of [-1, 1]) ball(body, ink, s * 0.09, 0.11, 0.46, 0.028);
-  const paws = [-1, 1].map((s) => ball(body, fur, s * 0.14, 0.04, 0.22, 0.08, 0.07, 0.12));
-  const shell = ball(body, 0xffe4c4, 0, 0.14, 0.2, 0.12, 0.06, 0.11);
-  rod(body, fur, [0, 0, -0.34], [0, -0.02, -0.68], 0.09);
+  ball(body, fur, 0, 0, 0, 0.34, 0.26, 0.72);
+  ball(body, chest, 0, 0.07, 0.06, 0.24, 0.16, 0.44);
+  ball(body, fur, 0, 0.1, 0.42, 0.26, 0.24, 0.26);
+  ball(body, chest, 0, 0.08, 0.52, 0.14, 0.1, 0.08);
+  ball(body, ink, 0, 0.11, 0.57, 0.045);
+  for (const s of [-1, 1]) {
+    ball(body, ink, s * 0.08, 0.16, 0.52, 0.03);
+    ball(body, fur, s * 0.11, 0.21, 0.38, 0.07);
+  }
+  const shell = ball(body, cream, 0, 0.21, 0.12, 0.14, 0.06, 0.16);
+  const paws = [-1, 1].map((s) => ball(body, fur, s * 0.12, 0.18, 0.16, 0.08, 0.08, 0.11));
   portrait = false;
   o.happyUntil = 0;
   o.tick = (t) => {
     const happy = t < o.happyUntil;
-    body.rotation.z = happy ? P : 0.06 * sin(t * 2.4);
-    body.position.y = happy ? 0.24 + 0.03 * sin(t * 7) : 0.18 + 0.02 * sin(t * 2);
-    shell.visible = happy;
-    for (let i = 0; i < 2; i++) paws[i].position.y = happy ? 0.14 + 0.04 * abs(sin(t * 14 + i * P)) : -0.04;
+    body.rotation.z = happy ? sin(t * 3) * 0.12 : sin(t * 1.6) * 0.06;
+    const tap = happy ? abs(sin(t * 11)) * 0.08 : abs(sin(t * 3.5)) * 0.025;
+    paws[0].position.y = 0.18 + tap;
+    paws[1].position.y = 0.18 + (happy ? 0.08 - tap : tap);
+    shell.position.y = 0.21 + tap * 0.5;
   };
   return o;
 }
@@ -347,24 +485,28 @@ function buildOtter(parent) {
 function buildFlamingo(parent) {
   portrait = true;
   const o = group(parent);
-  const pink = 0xf47b96, beak = 0x2a2e38;
-  const body = group(o, 0, 0.85, 0);
-  ball(body, pink, 0, 0, 0, 0.32, 0.28, 0.48);
+  const pink = 0xf48498, deep = 0xe35d78;
+  cyl(o, deep, 0, 0.46, 0, 0.04, 0.92);
+  const leg2 = cyl(o, deep, 0.09, 0.58, 0.04, 0.035, 0.44);
+  leg2.rotation.x = 0.7;
+  const body = group(o, 0, 0.96, 0);
+  ball(body, pink, 0, 0, 0, 0.38, 0.32, 0.56);
   const wings = [-1, 1].map((s) => {
-    const w = group(body, s * 0.15, 0.04, -0.02);
-    ball(w, 0xf799ae, s * 0.04, 0, 0, 0.07, 0.22, 0.42);
+    const w = group(body, s * 0.19, 0.04, -0.02);
+    ball(w, deep, s * 0.04, 0, 0, 0.1, 0.24, 0.44);
     return [w, s];
   });
-  rod(body, pink, [0, 0.08, 0.2], [0, 0.56, 0.28], 0.075);
-  ball(body, pink, 0, 0.62, 0.32, 0.17, 0.16, 0.2);
-  box(body, beak, 0, 0.57, 0.44, 0.06, 0.12, 0.12, 0.02);
-  cyl(o, 0xe86c82, 0, 0.42, 0, 0.04, 0.84);
+  const neck = group(body, 0, 0.12, 0.24);
+  cyl(neck, pink, 0, 0.34, 0.04, 0.075, 0.68);
+  ball(neck, pink, 0, 0.68, 0.08, 0.16, 0.15, 0.18);
+  box(neck, ink, 0, 0.64, 0.21, 0.06, 0.07, 0.14, 0.02);
   portrait = false;
   o.happyUntil = 0;
-  o.tick = (t, seedOffset) => {
+  o.tick = (t, ph = 0) => {
     const happy = t < o.happyUntil;
-    body.rotation.y = happy ? 0.3 * sin(t * 5 + seedOffset) : 0.15 * sin(t * 0.9 + seedOffset);
-    for (const [w, s] of wings) w.rotation.z = s * (happy ? 0.95 + 0.35 * sin(t * 10 + seedOffset) : 0.06);
+    neck.rotation.x = happy ? 0.25 * sin(t * 5 + ph) : 0.12 * sin(t * 1.4 + ph);
+    for (const [w, s] of wings) w.rotation.z = happy ? s * (0.65 + 0.35 * sin(t * 8 + ph)) : 0;
+    body.position.y = 0.96 + (happy ? 0.05 * abs(sin(t * 6 + ph)) : 0.015 * sin(t * 1.6 + ph));
   };
   return o;
 }
@@ -372,22 +514,18 @@ function buildFlamingo(parent) {
 function buildPlatypus(parent) {
   portrait = true;
   const o = group(parent);
-  const fur = 0x5a4337, bill = 0x3f4752;
+  const fur = 0x6b4c3b, bill = 0x4b535c;
   const body = group(o, 0, 0.14, 0);
-  ball(body, fur, 0, 0, 0, 0.38, 0.22, 0.68);
-  // 标志性宽扁鸭嘴与扁平大尾巴
-  box(body, bill, 0, -0.02, 0.44, 0.24, 0.07, 0.28, 0.03);
-  box(body, fur, 0, -0.02, -0.5, 0.26, 0.06, 0.36, 0.03);
-  for (const s of [-1, 1]) {
-    ball(body, ink, s * 0.11, 0.08, 0.26, 0.03);
-    box(body, bill, s * 0.22, -0.06, 0.12, 0.14, 0.03, 0.16, 0.01);
-  }
+  ball(body, fur, 0, 0, 0, 0.34, 0.2, 0.58);
+  box(body, bill, 0, -0.01, 0.38, 0.2, 0.055, 0.28, 0.02);
+  box(body, fur, 0, -0.01, -0.4, 0.18, 0.055, 0.36, 0.02);
+  for (const s of [-1, 1]) ball(body, ink, s * 0.1, 0.06, 0.2, 0.028);
   portrait = false;
   o.happyUntil = 0;
   o.tick = (t) => {
     const happy = t < o.happyUntil;
-    body.rotation.z = happy ? P * 0.95 : 0.05 * sin(t * 3);
-    body.position.y = 0.15 + (happy ? 0.05 * sin(t * 9) : 0.018 * sin(t * 2.5));
+    body.rotation.z = happy ? P * 0.95 + 0.15 * sin(t * 7) : 0.08 * sin(t * 2.8);
+    body.position.y = 0.14 + 0.02 * sin(t * 3.5);
   };
   return o;
 }
@@ -395,27 +533,29 @@ function buildPlatypus(parent) {
 function buildPenguin(parent, baby = false) {
   portrait = true;
   const o = group(parent);
-  const dark = baby ? 0x6b7c8a : 0x25323d, belly = 0xfffaf0;
-  const body = group(o, 0, 0.36, 0);
-  ball(body, dark, 0, 0, 0, 0.36, 0.56, 0.34);
-  ball(body, belly, 0, -0.02, 0.09, 0.27, 0.44, 0.22);
-  ball(body, dark, 0, 0.34, 0.02, 0.28, 0.26, 0.27);
-  box(body, yolk, 0, 0.32, 0.19, 0.09, 0.06, 0.14, 0.02);
-  for (const s of [-1, 1]) {
-    ball(body, ink, s * 0.09, 0.37, 0.13, 0.03);
-    if (!baby) box(body, yolk, s * 0.11, 0.43, 0.1, 0.1, 0.03, 0.04, 0.01);
-    const fl = group(body, s * 0.2, 0.06, 0);
-    fl.rotation.z = s * 0.25;
-    box(fl, dark, 0, -0.1, 0, 0.06, 0.28, 0.12, 0.02);
+  const s = baby ? 0.65 : 1;
+  const coat = baby ? 0x8d959e : 0x24313f, belly = 0xfffaf2;
+  const body = group(o, 0, 0.38 * s, 0);
+  ball(body, coat, 0, 0, 0, 0.42 * s, 0.66 * s, 0.38 * s);
+  ball(body, belly, 0, -0.03 * s, 0.09 * s, 0.32 * s, 0.52 * s, 0.24 * s);
+  ball(body, coat, 0, 0.36 * s, 0.02 * s, 0.32 * s, 0.3 * s, 0.3 * s);
+  box(body, yolk, 0, 0.34 * s, 0.2 * s, 0.09 * s, 0.06 * s, 0.14 * s, 0.02);
+  for (const side of [-1, 1]) {
+    ball(body, ink, side * 0.09 * s, 0.4 * s, 0.14 * s, 0.03 * s);
+    if (!baby) box(body, yolk, side * 0.11, 0.46, 0.11, 0.1, 0.03, 0.03, 0.01);
   }
-  for (const s of [-1, 1]) box(o, yolk, s * 0.09, 0.04, 0.06, 0.11, 0.04, 0.16, 0.01);
-  if (baby) o.scale.setScalar(0.76);
+  const wings = [-1, 1].map((side) => {
+    const w = group(body, side * 0.22 * s, 0.08 * s, 0);
+    box(w, coat, side * 0.03 * s, -0.1 * s, 0, 0.07 * s, 0.32 * s, 0.14 * s, 0.03);
+    return [w, side];
+  });
+  for (const side of [-1, 1]) box(o, yolk, side * 0.11 * s, 0.04 * s, 0.06 * s, 0.13 * s, 0.05 * s, 0.18 * s, 0.02);
   portrait = false;
   o.happyUntil = 0;
-  o.tick = (t, seedOffset) => {
+  o.tick = (t, ph = 0) => {
     const happy = t < o.happyUntil;
-    body.rotation.z = sin(t * (happy ? 11 : 3.2) + seedOffset) * (happy ? 0.24 : 0.1);
-    body.position.y = 0.36 + (happy ? 0.12 * abs(sin(t * 9 + seedOffset)) : 0);
+    body.rotation.z = sin(t * (happy ? 10 : 3.2) + ph) * (happy ? 0.2 : 0.09);
+    for (const [w, side] of wings) w.rotation.z = side * (happy ? 0.72 + 0.32 * sin(t * 11 + ph) : 0.18);
   };
   return o;
 }
@@ -437,7 +577,6 @@ function buildPanda(parent) {
     ball(body, b, s * 0.38, 0.12, 0.26, 0.22, 0.24, 0.34);
   }
   ball(head, b, 0, -0.06, 0.32, 0.09, 0.06, 0.06);
-  // 怀里抱一根翠竹
   const bamboo = cyl(body, 0x67a855, 0.12, 0.05, 0.44, 0.075, 0.75);
   bamboo.rotation.z = 0.35;
   portrait = false;
@@ -445,9 +584,9 @@ function buildPanda(parent) {
   o.happyUntil = 0;
   o.tick = (t) => {
     const happy = t < o.happyUntil;
-    body.rotation.z = happy ? sin(t * 7) * 0.42 : sin(t * 1.4) * 0.06;
-    head.rotation.x = happy ? -0.1 + 0.12 * sin(t * 9) : 0.06 * sin(t * 2.5);
-    bamboo.rotation.z = 0.35 + 0.12 * sin(t * (happy ? 10 : 3));
+    body.rotation.z = happy ? sin(t * 6.5) * 0.38 : sin(t * 1.3) * 0.055;
+    head.rotation.x = happy ? -0.1 + 0.1 * sin(t * 8) : 0.05 * sin(t * 2.2);
+    bamboo.rotation.z = 0.35 + 0.1 * sin(t * (happy ? 9 : 2.8));
   };
   return o;
 }
@@ -472,11 +611,11 @@ function buildRedPanda(parent) {
     ball(tail, i % 2 ? rustFur : creamCol, 0, 0.02 * i, -0.09 * i, 0.16 - i * 0.01);
   portrait = false;
   o.happyUntil = 0;
-  o.tick = (t) => {
+  o.tick = (t, dt = 0.016) => {
     const happy = t < o.happyUntil;
-    body.rotation.x = happy ? -0.68 : 0.04 * sin(t * 2.2);
-    body.position.y = happy ? 0.44 + 0.05 * sin(t * 10) : 0.28;
-    tail.rotation.y = sin(t * (happy ? 9 : 3)) * 0.35;
+    body.rotation.x += ((happy ? -0.65 : 0.04 * sin(t * 2)) - body.rotation.x) * min(1, dt * 6);
+    body.position.y += ((happy ? 0.44 + 0.04 * sin(t * 8) : 0.28) - body.position.y) * min(1, dt * 6);
+    tail.rotation.y = sin(t * (happy ? 8 : 2.8)) * 0.32;
   };
   return o;
 }
@@ -501,7 +640,6 @@ function buildLemur(parent) {
     cyl(a, grey, s * 0.06, -0.1, 0, 0.06, 0.24);
     return [a, s];
   });
-  // 标志性高翘黑白条纹长尾巴
   const tail = group(body, 0, -0.08, -0.14);
   for (let i = 0; i < 9; i++) {
     const p = i / 8;
@@ -510,12 +648,15 @@ function buildLemur(parent) {
   portrait = false;
   shade(o, 0, 0, 0.65, 0.65, 0.02);
   o.sunUntil = 0;
-  o.tick = (t) => {
+  o.tick = (t, dt = 0.016) => {
     const sunning = t < o.sunUntil;
-    for (const [a, s] of arms) a.rotation.z = s * (sunning ? 1.25 : 0.22 + 0.08 * sin(t * 2));
-    body.position.y = sunning ? 0.28 : 0.34 + 0.02 * sin(t * 2.5);
-    tail.rotation.z = sin(t * (sunning ? 2 : 4)) * 0.22;
-    head.rotation.x = sunning ? -0.25 : 0.05 * sin(t * 1.6);
+    for (const [a, s] of arms) {
+      const target = s * (sunning ? 1.25 : 0.22 + 0.07 * sin(t * 1.8));
+      a.rotation.z += (target - a.rotation.z) * min(1, dt * 5);
+    }
+    body.position.y = sunning ? 0.28 : 0.34 + 0.02 * sin(t * 2.2);
+    tail.rotation.z = sin(t * (sunning ? 1.8 : 3.5)) * 0.2;
+    head.rotation.x += ((sunning ? -0.24 : 0.05 * sin(t * 1.5)) - head.rotation.x) * min(1, dt * 4);
   };
   return o;
 }
@@ -553,12 +694,17 @@ function buildDeer(parent, scale = 1) {
   portrait = false;
   shade(o, 0, 0, 0.9, 1.3, 0.02);
   o.happyUntil = 0;
-  o.tick = (t, moving) => {
+  // 平滑阻尼步态与柔和头部动作：彻底杜绝鹿角颤抖
+  o.tick = (t, blend, dt = 0.016) => {
     const happy = t < o.happyUntil;
-    neck.rotation.x = happy ? 0.55 + 0.18 * sin(t * 7) : 0;
-    body.position.y = 0.8 + (happy ? 0.04 * abs(sin(t * 7)) : 0.02 * sin(t * 2.4));
-    head.rotation.y = happy ? 0 : 0.28 * sin(t * 1.1);
-    for (const [lg, ph] of legs) lg.rotation.x = moving ? 0.42 * sin(t * 6.5 + ph) : 0;
+    const targetNeck = happy ? 0.52 + 0.14 * sin(t * 5.5) : (1 - blend) * 0.08 * sin(t * 0.9);
+    neck.rotation.x += (targetNeck - neck.rotation.x) * min(1, dt * 4.5);
+    body.position.y = 0.8 + (happy ? 0.035 * abs(sin(t * 5.5)) : blend * 0.02 * abs(sin(t * 5.0)) + (1 - blend) * 0.012 * sin(t * 1.6));
+    const targetHeadY = happy ? 0 : 0.22 * sin(t * 0.75);
+    head.rotation.y += (targetHeadY - head.rotation.y) * min(1, dt * 3.5);
+    for (const [lg, ph] of legs) {
+      lg.rotation.x = blend * 0.38 * sin(t * 5.2 + ph);
+    }
   };
   return o;
 }
@@ -568,7 +714,6 @@ function buildKiwi(parent) {
   const o = group(parent);
   const brown = 0x876348, beak = 0xe8c796;
   const body = group(o, 0, 0.24, 0);
-  // 像一颗圆滚滚棕色猕猴桃 + 超长细嘴
   ball(body, brown, 0, 0.04, -0.04, 0.36, 0.34, 0.44);
   ball(body, brown, 0, 0.15, 0.18, 0.22, 0.21, 0.22);
   rod(body, beak, [0, 0.13, 0.27], [0, 0.02, 0.56], 0.028);
@@ -579,10 +724,11 @@ function buildKiwi(parent) {
   portrait = false;
   shade(o, 0, 0, 0.52, 0.62, 0.02);
   o.happyUntil = 0;
-  o.tick = (t, moving) => {
+  o.tick = (t, blend, dt = 0.016) => {
     const happy = t < o.happyUntil;
-    body.rotation.x = happy ? 0.38 * abs(sin(t * 14)) : moving ? 0.1 * sin(t * 8) : 0.05 * sin(t * 2);
-    body.position.y = 0.24 + (happy ? 0.06 * abs(sin(t * 10)) : 0);
+    const targetX = happy ? 0.34 * abs(sin(t * 11)) : blend * 0.08 * sin(t * 6.5) + (1 - blend) * 0.04 * sin(t * 1.8);
+    body.rotation.x += (targetX - body.rotation.x) * min(1, dt * 8);
+    body.position.y = 0.24 + (happy ? 0.05 * abs(sin(t * 9)) : 0);
   };
   return o;
 }
@@ -606,7 +752,7 @@ function buildOwl(parent) {
   o.happyUntil = 0;
   o.tick = (t, night) => {
     const awake = night || t < o.happyUntil;
-    head.rotation.y = awake ? 0.55 * sin(t * 1.4) : 0.05 * sin(t * 0.8);
+    head.rotation.y = awake ? 0.5 * sin(t * 1.2) : 0.05 * sin(t * 0.7);
     for (const e of eyes) e.scale.y = awake ? 1 : 0.18;
   };
   return o;
@@ -623,8 +769,7 @@ function buildDuck(parent, greenHead) {
   return o;
 }
 
-// ======================== 生物手账与导航定位 ========================
-
+// ======================== 生物手账与定位 ========================
 function logFauna(id) {
   if (!state.fauna) state.fauna = {};
   const first = !state.fauna[id];
@@ -637,28 +782,29 @@ function logFauna(id) {
 }
 
 function faunaPosition(id) {
-  if (!parkState) return [PARK_X, PARK_Z];
+  if (id === "youpi") return [-147, -19.89];
+  if (!state.inPark) return [52, 35.4]; // 城内点击动物先导览至绿洲南主闸门
+  if (!parkState) return [0, 0];
   const m = {
     caicaibei: [parkState.elephant.position.x, parkState.elephant.position.z],
-    gaogao: [39.5, 27.0],
+    gaogao: [-64, 71],
     zhupi: [parkState.pig.position.x, parkState.pig.position.z],
     maoqiu: [parkState.alpaca.position.x, parkState.alpaca.position.z],
-    rabbits: [54.6, 27.8],
-    youdun: [61.5, 15.2],
-    qiaoqiao: [62.5, 22.0],
-    ducks: [66.0, 22.2],
-    flamingos: [68.8, 16.2],
-    pingping: [61.0, 28.4],
-    penguins: [67.8, 32.4],
-    tuantuan: [37.5, -16.5],
-    hongdou: [44.2, -21.2],
-    tiaotiao: [52.5, -19.2],
+    rabbits: [-46, -48],
+    youdun: [44, 48],
+    qiaoqiao: [16, 17],
+    ducks: [14, -12],
+    flamingos: [68, 44],
+    pingping: [46, 78],
+    penguins: [84, 80],
+    tuantuan: [34, -46],
+    hongdou: [52, -46],
+    tiaotiao: [38, -82],
     taitai: [parkState.deer.position.x, parkState.deer.position.z],
     kiwi: [parkState.kiwi.position.x, parkState.kiwi.position.z],
-    gugu: [65.2, -24.2],
-    youpi: [-147, -19.89],
+    gugu: [88, -32],
   };
-  return m[id] || [PARK_X, PARK_Z];
+  return m[id] || [0, 0];
 }
 
 function faunaBook() {
@@ -674,7 +820,11 @@ function faunaBook() {
           `${name} · ${kind}`,
           `<p><strong>生态区域：</strong>${where}</p><p>${noteText}</p><p>${count ? `已经一起互动过 ${count} 次。` : "靠近打个招呼就能点亮这一页手账！"}</p>`,
           [
-            ["带路去找它", () => { exit(); pin(name, tx, tz, true); }],
+            [id !== "youpi" && !state.inPark ? "前往湿地绿洲大公园找它" : "标记位置", () => {
+              exit();
+              if (id !== "youpi" && !state.inPark) pin("绿洲大公园 · 南闸门", 52, 35.4, true);
+              else pin(name, tx, tz, !state.inPark);
+            }],
             ["返回生物手账", faunaBook],
           ],
         );
@@ -685,7 +835,7 @@ function faunaBook() {
   const aqTotal = typeof AQUA_META !== "undefined" ? AQUA_META.length : 10;
   panel(
     `柚灯生物手账 · 陆地 ${found}/${faunaMeta.length} · 水族 ${aqCount}/${aqTotal}`,
-    "涵盖南北双园 6 大地域微生态、井巷萌宠与白沙水族馆。集齐 8 种获「萌宠知音徽章」，集齐全部获「全生态探险家」！",
+    "全部 17 位野生与萌宠伙伴栖息在 57,600㎡ 无马路「柚灯城市湿地绿洲大公园」，井巷 16 号还有老朋友橘猫柚皮！",
     [
       ...(typeof aquaBook === "function" ? [[`🐟 切换查看白沙水族图鉴（馆藏 ${aqCount} / ${aqTotal}）`, aquaBook]] : []),
       ...rows,
@@ -693,421 +843,509 @@ function faunaBook() {
   );
 }
 
-// ======================== 南北双园与 6 大微生态搭建 ========================
+// ======================== 进出 57,600㎡ 绿洲大公园（四门互通 + 跟随动物强制门内脱离） ========================
+function enterOasis(gateId = "south") {
+  const g = OASIS_GATES.find((x) => x.id === gateId) || OASIS_GATES[0];
+  auto = false;
+  seat = false;
+  ride = false;
+  state.upper = false;
+  until = 0;
+  fx("door");
+  captureCamera();
+  state.inPark = true;
+  state.inRoom = false;
+  state.layer = 0;
+  state.goal = null;
+  routePath = [];
+  restoreCamera(false);
+  space();
+  // 站到对应大门内侧 7.5m 处，面朝大湖中心，确保俯视镜头不被门楼横梁遮挡
+  const inX = g.ox === 0 ? 0 : g.ox - Math.sign(g.ox) * 7.5;
+  const inZ = g.oz === 0 ? 0 : g.oz - Math.sign(g.oz) * 7.5;
+  state.x = inX;
+  state.z = inZ;
+  state.facing = atan2(-inX, -inZ);
+  invalidateCamera();
+  tell(`欢迎来到 5.7 万㎡ 柚灯湿地绿洲大公园（${g.name}）！`, 4.2);
+  save();
+}
 
+function exitOasis(gateId = "south") {
+  const g = OASIS_GATES.find((x) => x.id === gateId) || OASIS_GATES[0];
+  // 若小猪猪皮正在跟随，强制在闸门内侧自动脱离，绝不跑上马路！
+  if (parkState && elapsed < parkState.pig.followUntil) {
+    parkState.pig.followUntil = 0;
+  }
+  auto = false;
+  seat = false;
+  state.upper = false;
+  until = 0;
+  fx("door");
+  captureCamera();
+  state.inPark = false;
+  state.goal = null;
+  routePath = [];
+  restoreCamera(false);
+  space();
+  state.facing = 0;
+  locate(g.exitX, g.exitZ);
+  invalidateCamera();
+  tell(`已从${g.name}回到城市 · ${g.cityLabel}（园内小动物已安心留在闸门内）`, 4.2);
+  save();
+}
+
+// ======================== 实体双开木闸门组件（支持推开旋转 + 自动关合 + 真实碰撞控制） ========================
+function buildSwingGate(parent, x, z, rot, labelText, width = 4.6) {
+  const y = oasisTerrain(x, z);
+  const g = group(parent, x, y, z, rot);
+  const half = width / 2;
+  for (const s of [-1, 1]) {
+    cyl(g, bark, s * (half + 0.25), 1.9, 0, 0.26, 3.8);
+    box(g, teal, s * (half + 0.25), 3.75, 0, 0.7, 0.24, 0.7, 0.06);
+  }
+  box(g, wood, 0, 3.65, 0, width + 1.2, 0.34, 0.42, 0.06, "wood");
+  box(g, teal, 0, 4.02, 0, width + 1.6, 0.24, 0.88, 0.08);
+  sign(g, labelText, 0, 3.52, 0.28, min(5.4, width + 0.6), 0.62);
+  const sgBack = group(g, 0, 3.52, -0.28, P);
+  sign(sgBack, labelText, 0, 0, 0, min(5.4, width + 0.6), 0.62);
+  lamp(g, -half + 0.3, 3.22, 0.24, 0.26);
+  lamp(g, half - 0.3, 3.22, 0.24, 0.26);
+  // 两扇实体双开木栅门翼
+  const leftLeaf = group(g, -half, 0.9, 0);
+  const rightLeaf = group(g, half, 0.9, 0);
+  for (const [leaf, dir] of [[leftLeaf, 1], [rightLeaf, -1]]) {
+    box(leaf, oak, dir * (half * 0.48), 0, 0, half * 0.92, 1.38, 0.14, 0.03, "wood");
+    for (let i = -1; i <= 1; i++)
+      flat(leaf, cream, dir * (half * 0.48 + i * 0.48), 0, 0, 0.12, 1.22, 0.18);
+  }
+  return { root: g, leftLeaf, rightLeaf, x, z, rot, width, openUntil: 0, angle: 0 };
+}
+
+// 碰撞检测（仅在 state.inPark === true 时启用）
+const oasisBlocks = [];
+const ranchGates = [];
+
+function oasisBlock(x, z, w, d) {
+  oasisBlocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
+}
+
+function oasisValid(x, z, rad = 0.28) {
+  if (abs(x) > OASIS_HALF - 4.5 - rad || abs(z) > OASIS_HALF - 4.5 - rad) return false;
+  // 中央湿地大湖深水区阻挡（十字木栈桥与湖心岛畅行无阻）
+  if (oasisLakeFactor(x, z) < 0.96 && !onOasisBridge(x, z)) return false;
+  // 牧场实体木闸门闭合时阻挡通行，推开后放行
+  for (const rg of ranchGates) {
+    if (elapsed < rg.openUntil) continue;
+    const dx = x - rg.x, dz = z - rg.z;
+    const c = cos(-rg.rot), s = sin(-rg.rot);
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (abs(lx) < rg.width / 2 + rad && abs(lz) < 0.38 + rad) return false;
+  }
+  for (const [a, b, c, d] of oasisBlocks)
+    if (x > a - rad && x < c + rad && z > b - rad && z < d + rad) return false;
+  return true;
+}
+
+// ======================== 搭建城市 4 座绿洲入口门楼 + 57,600㎡ 湿地绿洲大公园 ========================
 function animalPark() {
-  // ---------------- 1. 南园（x: 31..73, z: 6.8..34.5，~1,160㎡） ----------------
+  // ---------------- A. 城市侧 4 座绿洲入口大门（南/北/西/东四门互通，完全无撞楼） ----------------
+  // 1. 城内南门入口广场（保留 2.2m 观星高台兼容 v1.4.0，中央变成精致湿地绿洲主门广场）
   const ps = cell(PARK_X, PARK_Z);
   grass(PARK_X, PARK_Z, 42, 27.6, 0);
-  // 南园碎石主十字步行道与草垫广场
-  flat(ps, 0xe8d5b3, 52, 0.082, 20.6, 4.4, 0.03, 27.2, "paving");
-  flat(ps, 0xe8d5b3, 52, 0.082, 31.8, 38, 0.03, 3.0, "paving");
-  flat(ps, 0xe8d5b3, 41.8, 0.082, 16.6, 5.4, 0.03, 3.8, "paving");
-  // 南园低矮原木围栏（南北各留 6m 宽主通道）
-  for (const [fx, fz, fl, dir] of [
-    [31, 34.4, 18, 0],
-    [55, 34.4, 18, 0],
-    [31, 6.8, 18, 0],
-    [55, 6.8, 18, 0],
-    [31, 34.4, 27.6, P / 2],
-    [73, 34.4, 27.6, P / 2],
-  ]) fence(ps, fx, fz, fl, dir);
-  // 边缘环绕绿树与夜间暖黄矮木灯
-  for (const [tx, tz, th] of [
-    [32.6, 8.4, 5.6], [71.4, 8.4, 5.4], [32.6, 32.8, 5.1], [71.4, 32.8, 4.8],
-    [45.8, 8.2, 4.7], [58.2, 8.2, 4.9],
-  ]) grove(tx, tz, th);
-  for (const [lx, lz] of [[47.8, 31.4], [56.2, 31.4], [47.8, 19.0], [56.2, 19.0], [47.8, 10.2], [56.2, 10.2]]) {
-    cyl(ps, bark, lx, 0.6, lz, 0.11, 1.2);
-    lamp(ps, lx, 1.28, lz, 0.24);
-  }
-  for (const [bx, bz] of [[33.4, 18.8], [45.6, 12.2], [57.2, 17.5], [70.8, 11.4], [46.5, 29.8], [58.0, 24.4]]) {
-    mesh(ps, tuft, pick([leaf, 0x92b546, 0x77a254]), bx, 0.2, bz, 1.1, 0.54, 0.78, "canopy");
-    ball(ps, pick([cream, rose, yolk]), bx + 0.14, 0.44, bz + 0.06, 0.15);
-  }
-  // 南园正门牌坊
-  for (const s of [-1, 1]) {
-    cyl(ps, wood, 52 + s * 2.8, 1.95, 34.4, 0.25, 3.9);
-    planter(ps, 52 + s * 3.8, 0, 34.2, 0.56, rust);
-    lamp(ps, 52 + s * 2.3, 3.32, 34.6, 0.35);
-  }
-  box(ps, oak, 52, 3.82, 34.4, 6.4, 0.38, 0.52, 0.06, "wood");
-  sign(ps, "柚灯立体动物园 · 踩踩背与猪皮", 52, 3.82, 34.72, 5.1, 0.64, "#245f59", "#fff7d9");
-
-  // 入口萌宠零食车 & 生物手账木牌
-  lodge(45.2, 31.6, "萌宠零食车", [["胡萝卜条", 2], ["甜苹果", 3], ["鲜竹笋", 3], ["小银鱼", 3], ["苔藓虫干", 2]], yolk, 0, 24);
-  cyl(ps, wood, 57.6, 0.72, 32.5, 0.12, 1.44);
-  sign(ps, "生物手账 18", 57.6, 1.24, 32.62, 1.62, 0.54, "#8e4d2e", "#fff7df");
-  action(57.6, 32.8, "查看柚灯生物手账", faunaBook, 2.3);
-
-  // 北侧开放木质观景避雨长廊
-  const pav = group(ps, 52, 0, 9.2);
-  for (const sx of [-4.2, 0, 4.2])
-    for (const sz of [-1.2, 1.2]) cyl(pav, wood, sx, 1.45, sz, 0.15, 2.9);
-  box(pav, oak, 0, 2.96, 0, 9.4, 0.24, 3.2, 0.05, "wood");
-  lamp(pav, -2.1, 2.65, 0.9, 0.3);
-  lamp(pav, 2.1, 2.65, 0.9, 0.3);
-  bench(ps, 49.8, 9.4);
-  bench(ps, 54.2, 9.4);
-  action(52, 10.6, "长廊歇脚看动物", () => { pose("sit", 5); tell("坐在长廊下看大象踩踩背和小猪猪皮，微风很轻。"); }, 2.1);
-
-  // 【生态 1】西园：大象踩踩背木棚 + 草垫 + 2.2m 高架长颈鹿观景栈台
-  const shed = group(ps, 35.2, 0, 10.6);
-  for (const sx of [-2.4, 2.4])
-    for (const sz of [-1.8, 1.8]) cyl(shed, bark, sx, 1.75, sz, 0.18, 3.5);
-  box(shed, oak, 0, 3.54, 0, 5.6, 0.28, 4.2, 0.06, "wood");
-  lamp(shed, 0, 3.22, 1.4, 0.35);
-  box(ps, 0xe8c987, 41.8, 0.11, 16.6, 2.8, 0.06, 1.9, 0.03, "felt");
-  box(ps, red, 41.8, 0.145, 16.6, 2.4, 0.025, 0.25, 0.01);
-  // 热带合欢树（长颈鹿树旁）
-  grove(33.2, 20.4, 6.2);
-  // 2.2m 高架木质观景栈台（x: 32.8..38.6, z: 24.2..29.6）+ 东侧缓坡木梯（x: 38.6..45.2, z: 25.6..28.4）
-  for (const px of [33.2, 38.2])
-    for (const pz of [24.6, 29.2]) cyl(ps, bark, px, 1.1, pz, 0.24, 2.2);
-  box(ps, oak, 35.7, 2.12, 26.9, 6.0, 0.18, 5.6, 0.05, "wood");
-  // 平台三边通透木栏杆（北/西/南防坠落，保持向下俯瞰视野通透）
-  for (const rz of [24.15, 29.65]) {
-    box(ps, wood, 35.7, 3.06, rz, 6.0, 0.1, 0.12, 0.02, "wood");
-    box(ps, linen, 35.7, 2.62, rz, 6.0, 0.07, 0.08, 0.02, "wood");
-    for (let rx = 32.8; rx <= 38.65; rx += 0.96) cyl(ps, wood, rx, 2.64, rz, 0.08, 0.88);
-  }
-  box(ps, wood, 32.75, 3.06, 26.9, 0.12, 0.1, 5.6, 0.02, "wood");
-  box(ps, linen, 32.75, 2.62, 26.9, 0.08, 0.07, 5.6, 0.02, "wood");
-  for (let rz = 24.4; rz <= 29.5; rz += 0.95) cyl(ps, wood, 32.75, 2.64, rz, 0.08, 0.88);
-  block(35.7, 24.0, 6.0, 0.25);
-  block(35.7, 29.8, 6.0, 0.25);
-  block(32.6, 26.9, 0.25, 5.6);
-  sign(ps, "长颈鹿高台", 35.7, 2.95, 24.02, 1.85, 0.44, "#9c5626", "#fff8dc");
-  lamp(ps, 33.4, 3.05, 24.4, 0.26);
-  lamp(ps, 38.0, 3.05, 24.4, 0.26);
-  // 缓坡木梯踏步与双侧扶手
+  flat(ps, 0xe8d5b3, 52, 0.082, 22.5, 6.4, 0.03, 24.0, "paving");
+  // 2.2m 观星望远高台（x∈[32.6, 38.6], z∈[24.0, 29.6] + 东侧缓坡木梯）
+  flat(ps, 0xc99660, 35.6, 2.15, 26.8, 6.0, 0.18, 5.6, "wood");
+  for (const [px, pz] of [[32.9, 24.3], [38.3, 24.3], [32.9, 29.3], [38.3, 29.3]])
+    cyl(ps, bark, px, 1.08, pz, 0.2, 2.2);
   for (let i = 0; i < 14; i++) {
-    const t0 = i / 13;
-    const rx = mix(45.1, 38.7, t0), ry = mix(0.08, 2.12, t0);
-    box(ps, i % 2 ? oak : linen, rx, ry, 27.0, 0.56, 0.14, 2.8, 0.03, "wood");
-    if (i % 3 === 0) {
-      cyl(ps, bark, rx, ry / 2, 25.65, 0.12, max(0.2, ry));
-      cyl(ps, bark, rx, ry / 2, 28.35, 0.12, max(0.2, ry));
+    const t = i / 13, rx = mix(45.0, 38.8, t), ry = t * 2.12;
+    flat(ps, 0xc79563, rx, ry + 0.08, 27.0, 0.56, 0.14, 3.0, "wood");
+  }
+  sign(ps, "湿地望远与观星台", 35.6, 3.05, 24.0, 3.0, 0.48);
+  // 城内南门迎宾雕塑与导览牌
+  const miniEl = buildElephant(ps);
+  at(miniEl, 46.5, 0.09, 29.8);
+  miniEl.scale.setScalar(0.55);
+  miniEl.rotation.y = 0.35;
+  action(57.6, 32.8, "查看柚灯生物手账", faunaBook, 2.5);
+  // 城市北门广场草坪
+  grass(NORTH_PARK_X, NORTH_PARK_Z, 42, 19.0, 0);
+  flat(cell(NORTH_PARK_X, NORTH_PARK_Z), 0xe6d5b8, 52, 0.082, -16.5, 5.6, 0.03, 14.0, "paving");
+  // 4 座城市入口门楼（南/北/西/东均可推开闸门直接进入 5.7 万㎡ 大公园！）
+  for (const g of OASIS_GATES) {
+    const cp = cell(g.cx, g.cz);
+    const gateGroup = group(cp, g.cx, 0.06, g.cz, 0);
+    for (const s of [-1, 1]) {
+      cyl(gateGroup, bark, s * 2.4, 1.85, 0, 0.24, 3.7);
+      box(gateGroup, teal, s * 2.4, 3.65, 0, 0.65, 0.22, 0.65, 0.05);
+    }
+    box(gateGroup, wood, 0, 3.55, 0, 5.6, 0.32, 0.38, 0.05, "wood");
+    box(gateGroup, teal, 0, 3.9, 0, 6.0, 0.22, 0.8, 0.06);
+    sign(gateGroup, `绿洲大公园 · ${g.name.slice(0, 2)}`, 0, 3.45, 0.24, 4.6, 0.56);
+    for (const s of [-1, 1]) box(gateGroup, oak, s * 1.1, 0.82, 0, 2.0, 1.25, 0.12, 0.03, "wood");
+    lamp(gateGroup, -2.0, 3.1, 0.25, 0.24);
+    lamp(gateGroup, 2.0, 3.1, 0.25, 0.24);
+    action(g.cx, g.cz, `推开${g.name.slice(0, 2)}闸门 · 进入 5.7 万㎡ 湿地绿洲`, () => enterOasis(g.id), 3.6);
+  }
+
+  // ---------------- B. 独立超大 57,600㎡「柚灯城市湿地绿洲大公园」（240m × 240m） ----------------
+  oasisRoot = group(scene);
+  oasisRoot.visible = false;
+
+  // 1. 连续起伏 3D 绿洲地形网格（按生态区顶点着色，视野极度开阔自然）
+  const terrGeo = new T.PlaneGeometry(256, 256, 72, 72).rotateX(-P / 2);
+  const posAttr = terrGeo.attributes.position;
+  const colArr = new Float32Array(posAttr.count * 3);
+  const tmpCol = new T.Color();
+  for (let i = 0; i < posAttr.count; i++) {
+    const vx = posAttr.getX(i), vz = posAttr.getZ(i);
+    const vy = oasisTerrain(vx, vz);
+    posAttr.setY(i, vy);
+    const lf = oasisLakeFactor(vx, vz);
+    if (lf < 1.05 && hypot(vx, vz) > 9.5) tmpCol.setHex(0xc8b992); // 湿地浅沙湖床
+    else if (vx < -14 && vz > 14) tmpCol.setHex(0xb8c86e); // 西南热带疏林金绿草原
+    else if (vx < -14 && vz < -14) tmpCol.setHex(0x8bc16f); // 西北阳光萌宠暖绿草丘
+    else if (vx > 50 && vz > 50) tmpCol.setHex(0xc9dfe8); // 东南极地冰岩白蓝海湾
+    else if (vx > 14 && vz > 14) tmpCol.setHex(0x7cb87e); // 东南湿地温泉水泽
+    else if (vx > 48 && vz < -40) tmpCol.setHex(0xa89b5d); // 东北秋枫鹿林暖棕绿坡
+    else if (vx > 14 && vz < -14) tmpCol.setHex(0x6da868); // 东北东方青竹海山谷
+    else tmpCol.setHex(0x91be72); // 主环道周边湿地绿坡
+    colArr[i * 3] = tmpCol.r;
+    colArr[i * 3 + 1] = tmpCol.g;
+    colArr[i * 3 + 2] = tmpCol.b;
+  }
+  terrGeo.setAttribute("color", new T.BufferAttribute(colArr, 3));
+  terrGeo.computeVertexNormals();
+  const terrMesh = new T.Mesh(terrGeo, new T.MeshLambertMaterial({ vertexColors: true }));
+  terrMesh.receiveShadow = true;
+  oasisRoot.add(terrMesh);
+
+  // 2. 中央 60m × 48m「白鹭湿地大湖」水面 + 湖心观鸟小岛 + 十字亲水木栈桥
+  const lakeWater = new T.Mesh(
+    new T.CircleGeometry(37, 48).rotateX(-P / 2),
+    new T.MeshLambertMaterial({ color: 0x4db5bd, transparent: true, opacity: 0.86 }),
+  );
+  lakeWater.scale.set(1.0, 1, 0.78);
+  lakeWater.position.set(0, -0.26, 0);
+  oasisRoot.add(lakeWater);
+
+  // 十字宽阔主石径（连接东南西北四大闸门，绝无马路！）
+  const paths = group(oasisRoot);
+  for (let z = -110; z <= 110; z += 4) {
+    if (abs(z) < 30) continue;
+    flat(paths, 0xe8d7b7, 0, oasisTerrain(0, z) + 0.04, z, 5.6, 0.06, 4.1, "paving");
+  }
+  for (let x = -110; x <= 110; x += 4) {
+    if (abs(x) < 37) continue;
+    flat(paths, 0xe8d7b7, x, oasisTerrain(x, 0) + 0.04, 0, 4.1, 0.06, 5.6, "paving");
+  }
+  // 湖上东西/南北四条亲水木栈长桥（y = 0.28）
+  flat(paths, 0xc79563, 0, 0.24, 0, 5.8, 0.16, 66, "wood");
+  flat(paths, 0xc79563, 0, 0.24, 0, 78, 0.16, 5.8, "wood");
+  for (let d = -30; d <= 30; d += 5) {
+    if (abs(d) < 10) continue;
+    for (const s of [-1, 1]) {
+      cyl(paths, bark, s * 2.8, 0.65, d, 0.09, 1.0);
+      cyl(paths, bark, d * 1.15, 0.65, s * 2.8, 0.09, 1.0);
     }
   }
-  rod(ps, wood, [45.2, 0.85, 25.55], [38.6, 3.0, 25.55], 0.07);
-  rod(ps, wood, [45.2, 0.85, 28.45], [38.6, 3.0, 28.45], 0.07);
-  block(41.9, 25.35, 6.6, 0.25);
-  block(41.9, 28.65, 6.6, 0.25);
-
-  // 【生态 2】中园：猪皮小木屋 + 泥沙坑 + 兔兔草丘
-  const sty = group(ps, 48.2, 0, 13.5);
-  box(sty, cream, 0, 0.56, 0, 1.8, 1.1, 1.5, 0.06, "wood");
-  gable(sty, 0, 1.12, 0, 2.0, 1.7, 0.65, cream, red);
-  box(sty, ink, 0, 0.42, 0.74, 0.72, 0.78, 0.08, 0.03);
-  block(48.2, 13.5, 1.85, 1.55);
-  flat(ps, 0xd9b382, 51.0, 0.086, 14.5, 2.7, 0.04, 2.1);
-  // 兔兔小草丘与圆木洞
-  ball(ps, 0x89ba61, 55.6, 0.08, 27.6, 3.2, 1.1, 2.6, "grass");
-  cyl(ps, bark, 54.4, 0.35, 28.3, 0.48, 0.52);
-  block(55.6, 27.6, 2.2, 1.8);
-
-  // 【生态 3】东园：水豚温泉池 + 荷花池与亲水木栈桥 + 澳洲溪湾 + 南极冰岩企鹅池
-  // 1) 水豚温泉池
-  box(ps, 0xbdb3a1, 61.5, 0.18, 12.6, 5.2, 0.36, 3.8, 0.14);
-  box(ps, 0x62c5be, 61.5, 0.26, 12.6, 4.5, 0.22, 3.1, 0.06, "water");
-  block(61.5, 12.6, 5.0, 3.6);
-  const steam = [0, 1, 2].map((i) => {
-    const b = ball(outside, 0xffffff, 61.5 + (i - 1) * 0.75, 0.65 + i * 0.2, 12.6, 1);
-    b.scale.setScalar(0.13);
-    return b;
-  });
-  // 2) 荷花鸭塘 & 水獭木桩 & 亲水木栈桥
-  box(ps, 0xa8b48e, 65.8, 0.1, 19.2, 8.6, 0.2, 5.2, 0.12);
-  box(ps, 0x5bb2c7, 65.8, 0.16, 19.2, 7.8, 0.12, 4.4, 0.05, "water");
-  block(65.8, 18.6, 7.8, 3.2);
-  for (const [lx, lz] of [[63.8, 18.1], [66.6, 19.8], [67.8, 18.4], [64.9, 20.1]]) {
-    cyl(ps, 0x5a9e5b, lx, 0.23, lz, 0.56, 0.03, 1, "canopy", 10);
-    ball(ps, rose, lx + 0.08, 0.28, lz, 0.15, 0.11, 0.15);
+  // 湖心观鸟凉亭（0, 0）
+  cyl(paths, 0xc89966, 0, 0.28, 0, 14.0, 0.16);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    cyl(paths, bark, cos(a) * 3.8, 1.9, sin(a) * 3.8, 0.16, 3.2);
   }
-  // 栈桥走道（z=21.2 跨越池南缘，可走上去看水獭与小鸭）
-  box(ps, oak, 65.8, 0.24, 21.3, 8.2, 0.08, 1.35, 0.03, "wood");
-  cyl(ps, bark, 62.5, 0.22, 19.6, 0.68, 0.34);
-  // 3) 澳洲鸭嘴兽红土鹅卵石溪湾（61.0, 26.2）
-  box(ps, 0xb87654, 61.0, 0.12, 26.2, 4.6, 0.24, 3.2, 0.14);
-  box(ps, 0x4ca4b8, 61.0, 0.18, 26.2, 3.9, 0.14, 2.5, 0.05, "water");
-  block(61.0, 26.2, 4.2, 2.8);
-  for (const [rx, rz] of [[59.2, 25.1], [62.8, 27.2], [60.0, 27.4]]) ball(ps, 0x9b9085, rx, 0.26, rz, 0.42, 0.24, 0.36);
-  // 4) 南极/智利冰岩企鹅池（68.2, 29.0）
-  box(ps, 0xcbe8f2, 68.2, 0.14, 29.0, 6.6, 0.28, 5.4, 0.15);
-  box(ps, 0x62bfd9, 68.2, 0.22, 29.0, 5.8, 0.16, 4.6, 0.05, "water");
-  // 冰蓝岩石台与小冰滑梯
-  box(ps, 0xe8f7fc, 69.8, 0.72, 27.6, 2.4, 1.15, 2.0, 0.18);
-  const slide = box(ps, 0xd8f1fa, 68.1, 0.62, 28.0, 1.8, 0.18, 0.9, 0.05);
-  slide.rotation.z = 0.42;
-  block(68.2, 29.0, 6.2, 5.0);
-
-  // ---------------- 2. 北园（x: 31..73, z: -29.5..-10.5，~800㎡） ----------------
-  const pn = cell(NORTH_PARK_X, NORTH_PARK_Z);
-  grass(NORTH_PARK_X, NORTH_PARK_Z, 42, 19, 0);
-  flat(pn, 0xe2d4ba, 52, 0.082, -19.8, 4.0, 0.03, 18.2, "paving");
-  flat(pn, 0xe2d4ba, 52, 0.082, -13.6, 36, 0.03, 2.8, "paving");
-  // 北园原木围栏（南门 6m 宽正对南园北门）
-  for (const [fx, fz, fl, dir] of [
-    [31, -10.6, 18, 0],
-    [55, -10.6, 18, 0],
-    [31, -29.4, 42, 0],
-    [31, -10.6, 18.8, P / 2],
-    [73, -10.6, 18.8, P / 2],
-  ]) fence(pn, fx, fz, fl, dir);
-  // 北园南门牌坊
-  for (const s of [-1, 1]) {
-    cyl(pn, wood, 52 + s * 2.8, 1.85, -10.6, 0.24, 3.7);
-    lamp(pn, 52 + s * 2.2, 3.18, -10.4, 0.32);
+  cyl(paths, teal, 0, 3.7, 0, 9.2, 0.35, 0.2);
+  lamp(paths, 0, 3.2, 0, 0.34);
+  sign(paths, "白鹭湿地湖心亭 · 5.7万㎡绿洲中心", 0, 2.95, 3.6, 4.6, 0.56);
+  // 湖面睡莲荷花与芦苇
+  for (let i = 0; i < 24; i++) {
+    const a = i * 2.399, rr = 12 + (i % 5) * 4.2;
+    const lx = cos(a) * rr * 1.18, lz = sin(a) * rr * 0.85;
+    if (onOasisBridge(lx, lz)) continue;
+    cyl(paths, 0x529c59, lx, -0.22, lz, 1.2 + (i % 3) * 0.3, 0.05);
+    if (i % 3 === 0) ball(paths, rose, lx, -0.1, lz, 0.34, 0.22, 0.34);
   }
-  box(pn, oak, 52, 3.65, -10.6, 6.2, 0.34, 0.48, 0.06, "wood");
-  sign(pn, "柚灯动物园 · 北园竹林与奇珍", 52, 3.65, -10.32, 4.8, 0.6, "#2c5f4e", "#fff7d9");
+  // 海獭浮木湾（16, 17）
+  flat(paths, 0xb88654, 16, -0.14, 17, 4.2, 0.18, 2.8, "wood");
+  cyl(paths, bark, 14.3, 0.15, 16.0, 0.18, 0.9);
+  cyl(paths, bark, 17.7, 0.15, 18.0, 0.18, 0.9);
 
-  // 【生态 4】西北青竹林（大熊猫团团 + 小熊猫红豆木栖架）
-  for (const [bx, bz, bh] of [
-    [32.6, -27.5, 5.2], [34.2, -28.0, 4.8], [36.0, -27.2, 5.5], [38.8, -27.8, 5.0],
-    [41.2, -27.5, 4.6], [32.8, -24.0, 4.9], [33.0, -20.5, 5.3], [32.8, -16.8, 4.7],
-    [40.6, -24.2, 4.4], [46.5, -27.4, 5.1], [35.5, -24.8, 4.5], [38.2, -25.0, 5.2],
-  ]) {
-    cyl(pn, 0x5c9c4c, bx, bh / 2, bz, 0.14, bh);
-    ball(pn, 0x6cb057, bx, bh - 0.3, bz, 1.15, 0.72, 1.15, "canopy");
+  // 3. 周边自然密林边界 + 东/南/西/北四座实体双开木闸门（封闭围合，绝不接马路！）
+  const rimGroup = group(oasisRoot);
+  for (let i = -114; i <= 114; i += 10) {
+    if (abs(i) > 7) {
+      for (const [tx, tz] of [[i, -115], [i, 115], [-115, i], [115, i]]) {
+        const ty = oasisTerrain(tx, tz);
+        cyl(rimGroup, bark, tx, ty + 1.4, tz, 0.28, 2.8);
+        mesh(rimGroup, tuft, pick([0x5c9658, 0x73aa5c, 0x4b8756]), tx, ty + 3.6, tz, 4.4, 4.2, 4.4, "canopy");
+      }
+      // 原木围栏连成全园防逃逸外边界
+      flat(rimGroup, oak, i, oasisTerrain(i, 112) + 0.72, 112, 9.8, 0.18, 0.18, "wood");
+      flat(rimGroup, oak, i, oasisTerrain(i, -112) + 0.72, -112, 9.8, 0.18, 0.18, "wood");
+      flat(rimGroup, oak, -112, oasisTerrain(-112, i) + 0.72, i, 0.18, 0.18, 9.8, "wood");
+      flat(rimGroup, oak, 112, oasisTerrain(112, i) + 0.72, i, 0.18, 0.18, 9.8, "wood");
+    }
   }
-  box(pn, 0xc9c2b2, 37.5, 0.14, -19.2, 3.4, 0.26, 2.8, 0.12);
-  // 小熊猫高木栖架 + 斜木桥
-  for (const sx of [-1.2, 1.2]) cyl(pn, bark, 44.2 + sx, 0.72, -23.4, 0.16, 1.44);
-  box(pn, oak, 44.2, 1.46, -23.4, 3.0, 0.16, 1.4, 0.04, "wood");
-  const bridge = box(pn, oak, 46.2, 0.74, -22.2, 2.4, 0.12, 0.7, 0.03, "wood");
-  bridge.rotation.z = -0.52;
-  block(44.2, -23.4, 2.8, 1.4);
+  const perimeterGates = OASIS_GATES.map((g) => ({
+    meta: g,
+    gate: buildSwingGate(oasisRoot, g.ox, g.oz, g.orot, `${g.name} → ${g.cityLabel}`, 5.4),
+  }));
 
-  // 【生态 5】中北马达加斯加阳光石台 + 迷你猴面包树（环尾狐猴条条）
-  box(pn, 0xe8c488, 52.5, 0.08, -21.8, 5.6, 0.16, 4.4, 0.08);
-  box(pn, 0xd8b177, 52.5, 0.24, -22.2, 2.6, 0.18, 2.0, 0.07);
-  // 粗壮瓶状迷你猴面包树
-  cyl(pn, 0x8f6b53, 52.5, 1.75, -25.2, 1.25, 3.5, 0.62);
-  ball(pn, 0x73a655, 52.5, 3.7, -25.2, 4.6, 1.25, 3.8, "canopy");
-  block(52.5, -25.2, 1.4, 1.4);
-
-  // 【生态 6】东北枫林鹿坡 + 新西兰蕨类苔藓林 + 树屋猫头鹰
-  for (const [fx, fz] of [[59.2, -25.5], [63.5, -20.8]]) {
-    cyl(pn, bark, fx, 1.9, fz, 0.26, 3.8);
-    ball(pn, 0xd96643, fx, 4.1, fz, 3.2, 2.2, 3.0, "canopy");
-    block(fx, fz, 0.4, 0.4);
+  // 4. 西北 · 阳光萌宠大牧场（x∈[-104, -14], z∈[-104, -14]，带实体围栏 + 两扇可推开牧场木闸门！）
+  const nw = group(oasisRoot);
+  // 牧场围栏（东边 x=-14 与南边 z=-14，留出东闸门 (-14, -46) 与南闸门 (-54, -14)）
+  for (let z = -102; z <= -16; z += 4) {
+    if (abs(z + 46) < 3.2) continue;
+    const fy = oasisTerrain(-14, z);
+    cyl(nw, bark, -14, fy + 0.55, z, 0.11, 1.1);
+    flat(nw, oak, -14, fy + 0.75, z, 0.14, 0.12, 4.0, "wood");
+    oasisBlock(-14, z, 0.45, 4.0);
   }
-  // 新西兰奇异鸟蕨类苔藓倒木
-  const log = cyl(pn, 0x6d513b, 68.4, 0.28, -21.2, 0.56, 3.4);
-  log.rotation.z = P / 2;
-  for (const [fx, fz] of [[66.4, -22.4], [69.6, -22.2], [70.4, -19.2], [66.6, -18.2]])
-    mesh(pn, tuft, 0x45854d, fx, 0.26, fz, 1.35, 0.72, 1.05, "canopy");
-  // 树屋猫头鹰圆木亭
-  cyl(pn, bark, 65.2, 1.2, -26.4, 0.32, 2.4);
-  box(pn, wood, 65.2, 2.45, -26.4, 1.65, 0.2, 1.55, 0.04, "wood");
-  gable(pn, 65.2, 3.28, -26.4, 1.9, 1.8, 0.65, cream, teal);
-  lamp(pn, 65.2, 2.95, -25.55, 0.28);
-  block(65.2, -26.4, 1.4, 1.4);
+  for (let x = -102; x <= -16; x += 4) {
+    if (abs(x + 54) < 3.2) continue;
+    const fy = oasisTerrain(x, -14);
+    cyl(nw, bark, x, fy + 0.55, -14, 0.11, 1.1);
+    flat(nw, oak, x, fy + 0.75, -14, 4.0, 0.12, 0.14, "wood");
+    oasisBlock(x, -14, 4.0, 0.45);
+  }
+  ranchGates.length = 0;
+  ranchGates.push(
+    buildSwingGate(oasisRoot, -14, -46, P / 2, "萌宠牧场 · 东木闸门", 4.6),
+    buildSwingGate(oasisRoot, -54, -14, 0, "萌宠牧场 · 南木闸门", 4.6),
+  );
+  // 猪皮风车木屋与泥塘
+  const py0 = oasisTerrain(-76, -74);
+  box(nw, cream, -76, py0 + 1.8, -74, 5.2, 3.6, 4.4, 0.12, "plaster");
+  gable(nw, -76, py0 + 4.2, -74, 5.8, 5.0, 1.4, cream, red);
+  sign(nw, "猪皮的风车大牧场", -76, py0 + 2.6, -71.6, 3.6, 0.52);
+  oasisBlock(-76, -74, 5.2, 4.4);
+  // 羊驼干草垛 & 垂耳兔三叶草洞丘
+  for (const [hx, hz] of [[-86, -34], [-82, -32], [-44, -84]]) {
+    const hy = oasisTerrain(hx, hz);
+    cyl(nw, yolk, hx, hy + 0.55, hz, 1.3, 1.1).rotation.z = P / 2;
+    oasisBlock(hx, hz, 1.4, 1.4);
+  }
+  const ry0 = oasisTerrain(-46, -48);
+  ball(nw, 0x77b058, -46, ry0 + 0.45, -48, 6.2, 1.7, 5.6);
+  box(nw, bark, -46, ry0 + 0.55, -45.2, 1.2, 1.0, 0.5, 0.1);
+  oasisBlock(-46, -48, 5.0, 4.6);
 
-  // ---------------- 3. 创建全部 17 位园内动物实例（外加井巷柚皮 = 18 位） ----------------
-  const elephant = buildElephant(outside);
-  at(elephant, 38.2, 0.09, 14.8);
-  elephant.rotation.y = 0.7;
+  // 5. 西南 · 热带疏林大草原（x∈[-106, -16], z∈[16, 104]，45m大象草原 + 3.2m长颈鹿天空栈道！）
+  const sw = group(oasisRoot);
+  // 金合欢平顶草原大树群
+  for (const [ax, az, sc] of [[-88, 36, 1.3], [-48, 34, 1.15], [-92, 78, 1.4], [-34, 86, 1.2], [-76, 86, 1.35], [-66, 62, 1.45]]) {
+    const ay = oasisTerrain(ax, az);
+    cyl(sw, bark, ax, ay + 2.5 * sc, az, 0.34 * sc, 5.0 * sc);
+    cyl(sw, 0x6ea34e, ax, ay + 4.9 * sc, az, 5.8 * sc, 0.9 * sc, 0.72);
+    cyl(sw, 0x7db358, ax + 0.6, ay + 5.3 * sc, az - 0.4, 4.2 * sc, 0.7 * sc, 0.75);
+    oasisBlock(ax, az, 0.8, 0.8);
+  }
+  // 大象踩踩背的大榕树遮阳亭与暖草编按摩垫（-48, 54）
+  const ey0 = oasisTerrain(-48, 54);
+  for (const [dx, dz] of [[-3.4, -2.6], [3.4, -2.6], [-3.4, 2.6], [3.4, 2.6]])
+    cyl(sw, bark, -48 + dx, ey0 + 1.9, 54 + dz, 0.2, 3.8);
+  gable(sw, -48, ey0 + 4.2, 54, 7.6, 6.0, 1.3, oak, rust);
+  flat(sw, 0xebd29a, -42, oasisTerrain(-42, 54) + 0.08, 54, 5.4, 0.1, 4.2, "felt");
+  sign(sw, "踩踩背大草原 · 轻踩松肩草垫", -48, ey0 + 3.2, 57.1, 4.8, 0.56);
+  // 3.2m 长颈鹿天空观景栈台（x∈[-74, -62], z∈[66, 76] + 东侧 14m 缓坡木梯）
+  const gyBase = oasisTerrain(-55, 71);
+  flat(sw, 0xc99660, -68, gyBase + 3.12, 71, 12.2, 0.22, 10.2, "wood");
+  for (const [px, pz] of [[-73.5, 66.4], [-62.5, 66.4], [-73.5, 75.6], [-62.5, 75.6]])
+    cyl(sw, bark, px, gyBase + 1.56, pz, 0.24, 3.2);
+  // 通透木栏杆
+  for (const pz of [66.2, 75.8]) {
+    flat(sw, oak, -68, gyBase + 4.05, pz, 12.0, 0.1, 0.1, "wood");
+    for (let px = -73.5; px <= -62.5; px += 2.2) cyl(sw, bark, px, gyBase + 3.65, pz, 0.07, 0.9);
+  }
+  for (let i = 0; i < 24; i++) {
+    const t = i / 23, rx = mix(-48.2, -61.8, t), ry = gyBase + t * 3.1;
+    flat(sw, 0xc79563, rx, ry + 0.08, 71, 0.65, 0.14, 5.0, "wood");
+  }
+  sign(sw, "3.2m 长颈鹿天空观景台 · 晴夜观星", -68, gyBase + 4.3, 66.1, 4.8, 0.56);
 
-  const giraffe = buildGiraffe(outside);
-  at(giraffe, 35.6, 0.09, 21.8);
-  giraffe.rotation.y = 0.05;
+  // 6. 东南 · 温泉水泽与南极冰岩海湾（x∈[16, 106], z∈[16, 104]）
+  const se = group(oasisRoot);
+  // 水豚岩石大温泉池（44, 48，14m × 10m）
+  const cy0 = oasisTerrain(44, 48);
+  cyl(se, 0x8e9597, 44, cy0 + 0.22, 48, 13.8, 0.48);
+  cyl(se, 0x62c5be, 44, cy0 + 0.34, 48, 12.2, 0.28);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU;
+    ball(se, 0x9aa2a4, 44 + cos(a) * 6.4, cy0 + 0.55, 48 + sin(a) * 4.8, 1.6, 0.9, 1.4);
+  }
+  oasisBlock(44, 48, 10.6, 8.6);
+  const steam = [];
+  for (let i = 0; i < 5; i++) {
+    const sb = ball(se, milk, 44 + (i - 2) * 1.6, cy0 + 0.7, 48 + sin(i) * 1.4, 1);
+    steam.push(sb);
+  }
+  // 火烈鸟红树浅滩（68, 44，18m × 12m）
+  const fy0 = oasisTerrain(68, 44);
+  cyl(se, 0x69c7cc, 68, fy0 + 0.08, 44, 17.5, 0.14);
+  // 澳洲鹅卵石清溪（46, 78）
+  const ply0 = oasisTerrain(46, 78);
+  cyl(se, 0x5ab8c2, 46, ply0 + 0.08, 78, 12.6, 0.16);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    ball(se, 0xbab3a4, 46 + cos(a) * 5.8, ply0 + 0.25, 78 + sin(a) * 4.6, 1.2, 0.55, 1.0);
+  }
+  // 南极极地冰岩海湾（84, 80，26m × 20m + 长冰滑梯 + 岸边冰礁与木观景栏）
+  const pgy0 = oasisTerrain(84, 80);
+  cyl(se, 0x3b8fb8, 84, pgy0 + 0.1, 80, 22.0, 0.2);
+  box(se, 0xe8f6fc, 91, pgy0 + 1.5, 78, 8.5, 3.0, 7.2, 0.45);
+  box(se, 0xd8eff9, 94, pgy0 + 2.8, 76, 5.2, 2.6, 5.0, 0.4);
+  for (const [ix, iz, isc] of [[72, 71, 1.2], [75, 92, 1.4], [96, 89, 1.3], [79, 68, 0.9]])
+    ball(se, 0xeef8fc, ix, pgy0 + 0.5 * isc, iz, 2.4 * isc, 1.2 * isc, 2.0 * isc);
+  flat(se, 0xc79563, 73, pgy0 + 0.22, 81, 3.2, 0.16, 10.5, "wood");
+  const iceSlide = box(se, 0xc3eaf7, 86.2, pgy0 + 1.25, 79.4, 6.2, 0.3, 2.2, 0.1);
+  iceSlide.rotation.z = 0.36;
+  oasisBlock(91, 78, 8.4, 7.2);
 
-  const pig = buildPig(outside);
-  at(pig, 51.2, 0.09, 18.5);
+  // 7. 东北 · 东方竹海山谷 + 35m 秋枫鹿林 + 猴面包树坡 + 蕨类幽谷（x∈[16, 106], z∈[-104, -16]）
+  const ne = group(oasisRoot);
+  // 四川翠竹海（38 根高大青竹！）
+  for (let i = 0; i < 38; i++) {
+    const bx = 22 + (i % 8) * 4.8 + sin(i * 1.7) * 1.2;
+    const bz = -24 - Math.floor(i / 8) * 6.2 + cos(i * 2.1) * 1.4;
+    if (hypot(bx - 34, bz + 46) < 4.5) continue;
+    const by = oasisTerrain(bx, bz), bh = 4.6 + (i % 4) * 1.1;
+    cyl(ne, 0x5da353, bx, by + bh / 2, bz, 0.18, bh);
+    mesh(ne, tuft, 0x6cb55e, bx, by + bh + 0.3, bz, 2.0, 1.5, 2.0, "canopy");
+  }
+  // 小熊猫树冠高木桥（52, -46）
+  const rby = oasisTerrain(52, -46);
+  for (const sx of [-3.4, 3.4]) cyl(ne, bark, 52 + sx, rby + 1.2, -46, 0.22, 2.4);
+  flat(ne, 0xb98552, 52, rby + 2.3, -46, 7.6, 0.22, 1.4, "wood");
+  // 马达加斯加猴面包树阳光坡（38, -82）
+  const bby = oasisTerrain(38, -82);
+  cyl(ne, 0x99795c, 38, bby + 2.6, -82, 2.4, 5.2, 0.68);
+  mesh(ne, tuft, 0x6ea858, 38, bby + 5.6, -82, 7.6, 2.8, 6.8, "canopy");
+  cyl(ne, 0xd6c7a8, 38, bby + 0.32, -77.5, 4.2, 0.65);
+  oasisBlock(38, -82, 2.6, 2.6);
+  // 35 米秋枫大鹿林（x∈[58, 102], z∈[-96, -46]）
+  for (let i = 0; i < 18; i++) {
+    const mx = 60 + (i % 5) * 9.5 + sin(i * 2.3) * 2.2;
+    const mz = -94 + Math.floor(i / 5) * 13 + cos(i * 1.9) * 2.2;
+    const my = oasisTerrain(mx, mz);
+    cyl(ne, bark, mx, my + 2.0, mz, 0.26, 4.0);
+    mesh(ne, tuft, i % 2 ? 0xd96b38 : 0xe5963e, mx, my + 4.4, mz, 5.0, 3.8, 5.0, "canopy");
+    oasisBlock(mx, mz, 0.7, 0.7);
+  }
+  // 新西兰奇异鸟蕨类苔藓幽谷（86, -24）与守望猫头鹰树屋（88, -34）
+  const ky0 = oasisTerrain(82, -24);
+  const klog = cyl(ne, 0x6d513b, 82, ky0 + 0.35, -24, 0.62, 4.8);
+  klog.rotation.z = P / 2;
+  for (let i = 0; i < 8; i++) {
+    const fx = 76 + i * 2.2, fz = -21 - (i % 3) * 3.4;
+    mesh(ne, tuft, 0x45854d, fx, oasisTerrain(fx, fz) + 0.35, fz, 1.8, 0.9, 1.5, "canopy");
+  }
+  const oy0 = oasisTerrain(88, -34);
+  cyl(ne, bark, 88, oy0 + 1.8, -34, 0.42, 3.6);
+  box(ne, wood, 88, oy0 + 3.65, -34, 2.2, 0.24, 2.0, 0.05, "wood");
+  gable(ne, 88, oy0 + 4.6, -34, 2.5, 2.3, 0.85, cream, teal);
+  lamp(ne, 88, oy0 + 4.2, -32.8, 0.32);
+  oasisBlock(88, -34, 1.8, 1.8);
 
-  const alpaca = buildAlpaca(outside);
-  at(alpaca, 50.2, 0.09, 23.8);
+  // ---------------- C. 创建 17 位园内动物实例并绑定平滑巡游领地 ----------------
+  const elephant = buildElephant(oasisRoot);
+  at(elephant, -46, oasisFootY(-46, 52), 52);
+  elephant.ai = createWanderAI(-46, 52, [-84, -28, 34, 72], 3.8, 7.0);
+
+  const giraffe = buildGiraffe(oasisRoot);
+  at(giraffe, -68, oasisFootY(-68, 60), 60);
+  giraffe.rotation.y = 0.08;
+
+  const pig = buildPig(oasisRoot);
+  at(pig, -64, oasisFootY(-64, -56), -56);
+  pig.ai = createWanderAI(-64, -56, [-96, -24, -92, -24], 2.6, 5.2);
+
+  const alpaca = buildAlpaca(oasisRoot);
+  at(alpaca, -78, oasisFootY(-78, -38), -38);
+  alpaca.ai = createWanderAI(-78, -38, [-98, -56, -64, -22], 3.2, 6.0);
 
   const rabbits = [
-    [buildRabbit(outside, 0xfff8ef), 54.4, 26.8, 0],
-    [buildRabbit(outside, 0xe8c7a0), 56.5, 26.6, 2.1],
-    [buildRabbit(outside, 0xcfc7be), 55.6, 29.2, 4.2],
+    [buildRabbit(oasisRoot, 0xfff8ef), -41, -48, 0],
+    [buildRabbit(oasisRoot, 0xe8c7a0), -46, -42, 2.1],
+    [buildRabbit(oasisRoot, 0xcfc7be), -51, -49, 4.2],
   ];
-  rabbits.forEach(([r, rx, rz]) => at(r, rx, 0.09, rz));
+  rabbits.forEach(([r, rx, rz]) => at(r, rx, oasisFootY(rx, rz), rz));
 
-  const capy = buildCapybara(outside, 1.0, yolk);
-  at(capy, 60.8, 0.14, 12.6);
+  const capy = buildCapybara(oasisRoot, 1.08, yolk);
+  at(capy, 42.5, cy0 + 0.36, 47.4);
   capy.rotation.y = -0.35;
-  const capyBaby = buildCapybara(outside, 0.62, 0xf28d35);
-  at(capyBaby, 62.3, 0.18, 12.8);
+  const capyBaby = buildCapybara(oasisRoot, 0.68, 0xf28d35);
+  at(capyBaby, 45.2, cy0 + 0.4, 48.2);
   capyBaby.rotation.y = -0.65;
 
-  const otter = buildOtter(outside);
-  at(otter, 62.5, 0.34, 19.6);
-  otter.rotation.y = 0.25;
+  const otter = buildOtter(oasisRoot);
+  at(otter, 16, -0.02, 17);
+  otter.rotation.y = 0.3;
 
-  const ducks = [buildDuck(outside, false), buildDuck(outside, true)];
+  const ducks = [0, 1, 2, 3].map((i) => buildDuck(oasisRoot, i % 2 === 1));
 
   const flamingos = [
-    [buildFlamingo(outside), 68.6, 15.2, 0],
-    [buildFlamingo(outside), 69.8, 16.0, 1.7],
-    [buildFlamingo(outside), 68.9, 16.9, 3.4],
+    [buildFlamingo(oasisRoot), 65.5, 42.5, 0],
+    [buildFlamingo(oasisRoot), 68.5, 43.2, 1.3],
+    [buildFlamingo(oasisRoot), 70.6, 45.2, 2.6],
+    [buildFlamingo(oasisRoot), 66.8, 46.6, 3.9],
+    [buildFlamingo(oasisRoot), 71.8, 41.8, 5.1],
   ];
-  flamingos.forEach(([f, fx, fz]) => at(f, fx, 0.14, fz));
+  flamingos.forEach(([f, fx, fz]) => at(f, fx, fy0 + 0.14, fz));
 
-  const platypus = buildPlatypus(outside);
-  at(platypus, 61.0, 0.2, 26.2);
+  const platypus = buildPlatypus(oasisRoot);
+  at(platypus, 46, ply0 + 0.16, 78);
 
   const penguins = [
-    [buildPenguin(outside, false), 69.5, 1.32, 27.6, 0],
-    [buildPenguin(outside, true), 66.8, 0.22, 29.5, 1.6],
+    [buildPenguin(oasisRoot, false), 89.2, pgy0 + 2.95, 79.4, 0],
+    [buildPenguin(oasisRoot, true), 82.0, pgy0 + 0.22, 82.5, 1.6],
+    [buildPenguin(oasisRoot, false), 84.8, pgy0 + 0.22, 76.2, 3.1],
   ];
   penguins.forEach(([pg, px, py, pz]) => at(pg, px, py, pz));
 
-  const panda = buildPanda(outside);
-  at(panda, 37.5, 0.26, -19.2);
+  const panda = buildPanda(oasisRoot);
+  at(panda, 34, oasisFootY(34, -46), -46);
   panda.rotation.y = 0.25;
 
-  const redPanda = buildRedPanda(outside);
-  at(redPanda, 44.2, 1.54, -23.4);
-  redPanda.rotation.y = 0.1;
+  const redPanda = buildRedPanda(oasisRoot);
+  at(redPanda, 52, rby + 2.42, -46);
+  redPanda.rotation.y = 0.12;
 
-  const lemur = buildLemur(outside);
-  at(lemur, 52.5, 0.34, -22.2);
-  lemur.rotation.y = 0;
+  const lemur = buildLemur(oasisRoot);
+  at(lemur, 38, bby + 0.65, -77.5);
 
-  const deer = buildDeer(outside, 1.0);
-  at(deer, 61.2, 0.09, -16.8);
-  const fawn = buildDeer(outside, 0.66);
-  at(fawn, 62.4, 0.09, -17.6);
+  const deer = buildDeer(oasisRoot, 1.08);
+  at(deer, 74, oasisFootY(74, -68), -68);
+  deer.ai = createWanderAI(74, -68, [58, 98, -92, -48], 3.5, 6.5);
 
-  const kiwi = buildKiwi(outside);
-  at(kiwi, 68.0, 0.09, -19.2);
+  const fawn = buildDeer(oasisRoot, 0.68);
+  at(fawn, 76.4, oasisFootY(76.4, -70), -70);
+  fawn.ai = createWanderAI(76.4, -70, [58, 98, -92, -48], 2.0, 4.0);
 
-  const owl = buildOwl(outside);
-  at(owl, 65.2, 2.55, -26.4);
+  const kiwi = buildKiwi(oasisRoot);
+  at(kiwi, 80, oasisFootY(80, -24), -24);
+  kiwi.ai = createWanderAI(80, -24, [72, 96, -30, -18], 2.8, 5.2);
 
-  // ---------------- 4. 定点深度交互注册 ----------------
-  action(35.6, 24.4, "喂长颈鹿 · 高高", () => {
-    giraffe.happyUntil = elapsed + 4;
-    const onDeck = footY(state.x, state.z) > 1.5;
-    pose("wave", 2);
-    fx("card");
-    const first = logFauna("gaogao");
-    tell(onDeck
-      ? (first ? "站在观景高台与长颈鹿「高高」平视！它低头轻蹭了你的手心。" : "高高从高台边伸过长脖子，温柔地吃掉了嫩树叶！")
-      : "高高俯下长脖子嗅了嗅你——走上旁边 2.2 米木栈台能和它面对面平视哦！");
-  }, 4.4);
-
-  action(55.4, 28.0, "喂三只垂耳兔", () => {
-    parkState.rabbitHappy = elapsed + 3.6;
-    pose("wave", 1.8);
-    fx("bell");
-    const first = logFauna("rabbits");
-    tell(first ? "结识了草丘上的三只垂耳兔！它们齐刷刷竖起耳朵蹦过来。" : "三只小兔子啃着胡萝卜，小尾巴一抖一抖的。");
-  }, 3.0);
-
-  action(61.5, 15.2, "摸摸水豚一家", () => {
-    capy.happyUntil = capyBaby.happyUntil = elapsed + 3.4;
-    pose("wave", 1.8);
-    fx("card");
-    const first = logFauna("youdun");
-    tell(first ? "结识水豚一家「柚墩墩与小橘」！大顶柚子、小顶橘子稳如泰山。" : "一大一小两只水豚眯眼点头，头顶的柚子和橘子纹丝不动。");
-  }, 2.6);
-
-  action(62.5, 21.8, "递贝壳给水獭敲敲", () => {
-    otter.happyUntil = elapsed + 4.2;
-    pose("wave", 1.8);
-    fx("bell");
-    const first = logFauna("qiaoqiao");
-    tell(first ? "结识海獭「敲敲」！它翻身仰躺，把贝壳放在肚皮上叮当敲响！" : "敲敲仰泳拍着肚皮，敲出一串清脆的小节拍。");
-  }, 2.7);
-
-  action(66.2, 21.8, "喂荷塘小鸭", () => {
-    pose("wave", 1.8);
-    fx("bell");
-    const first = logFauna("ducks");
-    tell(first ? "结识了荷塘小鸭！两只鸭子游到木栈桥下画了个圈。" : "嘎嘎两声，小鸭在睡莲边溅起一串水花。");
-  }, 2.6);
-
-  action(68.8, 16.2, "喂火烈鸟看起舞", () => {
-    flamingos.forEach(([f]) => (f.happyUntil = elapsed + 4));
-    pose("wave", 2);
-    fx("card");
-    const first = logFauna("flamingos");
-    tell(first ? "结识粉红火烈鸟！三只火烈鸟同步展开粉色双翼翩翩起舞。" : "三只火烈鸟齐刷刷抖开粉色羽毛，像一朵盛开的云。");
-  }, 3.1);
-
-  action(61.0, 28.4, "轻点水面找鸭嘴兽平平", () => {
-    platypus.happyUntil = elapsed + 4;
-    pose("wave", 1.8);
-    fx("bell");
-    const first = logFauna("pingping");
-    tell(first ? "结识澳洲珍稀动物鸭嘴兽「平平」！它翻身仰泳拍扁尾巴溅起水花。" : "平平晃着宽扁的鸭嘴，在水面悠闲地转了个圈。");
-  }, 2.6);
-
-  action(67.8, 32.4, "抛小银鱼给冰岩企鹅", () => {
-    penguins.forEach(([pg]) => (pg.happyUntil = elapsed + 4.2));
-    parkState.penguinSlide = elapsed;
-    pose("wave", 2);
-    fx("card");
-    const first = logFauna("penguins");
-    tell(first ? "结识企鹅「摇摇与晃晃」！摇摇拍着翅膀从冰岩滑梯哧溜滑进了水里！" : "两只企鹅摇摇摆摆接住小银鱼，开心得连拍小翅膀。");
-  }, 3.0);
-
-  action(37.5, -16.8, "递鲜竹笋给大熊猫团团", () => {
-    panda.happyUntil = elapsed + 4.2;
-    pose("wave", 2);
-    fx("card");
-    const first = logFauna("tuantuan");
-    tell(first ? "结识中国大熊猫「团团」！它抱着鲜竹笋左右摇晃幸福打滚！" : "团团咔嚓咔嚓啃着竹笋，圆耳朵跟着一抖一抖。");
-  }, 3.2);
-
-  action(44.2, -21.2, "举苹果吸引小熊猫红豆", () => {
-    redPanda.happyUntil = elapsed + 4;
-    pose("wave", 2);
-    fx("bell");
-    const first = logFauna("hongdou");
-    tell(first ? "结识小熊猫「红豆」！它在栖架上直立起身，举起双爪卖萌讨苹果！" : "红豆甩着蓬松的条纹大尾巴，好奇地凑近闻了闻苹果香。");
-  }, 3.2);
-
-  action(52.5, -19.2, "陪环尾狐猴条条晒太阳", () => {
-    lemur.sunUntil = elapsed + 5.5;
-    pose("sit", 3.5);
-    tickClock(0.25);
-    fx("card");
-    const first = logFauna("tiaotiao");
-    tell(first ? "结识马达加斯加环尾狐猴「条条」！它立刻盘腿张开双臂面朝太阳打坐晒肚皮！" : "条条张开双臂晒着太阳，黑白环纹长尾巴悠哉地摇来摇去。");
-  }, 3.0);
-
-  action(65.2, -24.2, "听树屋猫头鹰咕咕讲趣事", () => {
-    owl.happyUntil = elapsed + 4.5;
-    fx("bell");
-    const first = logFauna("gugu");
-    const f = state.fauna || {}, spCount = (state.sprites || []).length;
-    const tip = state.wish && state.wishDay === state.day
-      ? `咕咕轻声说：我看见你刚才对流星许了「${state.wish}」，明早别忘了看回音！`
-      : f.caicaibei && !f.zhupi
-        ? "咕咕眨眨眼：听说你刚找踩踩背松过肩？南园草坪上小猪猪皮也在等你一起散步呢！"
-        : spCount > 0 && spCount < 12
-          ? `咕咕压低声音：你已经偶遇 ${spCount} 只小柚子精灵啦，全城一共藏着 12 只哦！`
-          : state.time >= 16.5 && state.time < 20.5
-            ? "咕咕悄悄说：傍晚小猪猪皮正在 16 号陪柚皮贴贴，白沙渡口还有街头吉他手弹唱！"
-            : state.day % 7 === 0
-              ? "咕咕兴奋扑棱翅膀：今天是周日！上午踩踩背会走出大门沿电车大道巡游！"
-              : "咕咕压低声音：晴朗夜晚站上 2.2 米长颈鹿高台，能看到流星划过白沙河哦！";
-    tell((first ? "结识猫头鹰「咕咕」！" : "") + tip);
-  }, 3.0);
+  const owl = buildOwl(oasisRoot);
+  at(owl, 88, oy0 + 3.82, -34);
 
   parkState = {
     elephant, giraffe, pig, alpaca, rabbits, capy, capyBaby, otter, ducks,
     flamingos, platypus, penguins, panda, redPanda, lemur, deer, fawn, kiwi, owl, steam,
+    perimeterGates, cy0, pgy0, ply0,
     rabbitHappy: 0, penguinSlide: -99,
   };
 }
 
-// ======================== 动态动物交互面板（大象/猪皮/羊驼/梅花鹿/奇异鸟） ========================
-
+// ======================== 动物深度互动面板 ========================
 function interactElephant() {
   const el = parkState.elephant;
   const foods = ["甜苹果", "胡萝卜条", "柚子", "豆乳面包"].filter((k) => (state.item[k] || 0) > 0);
   const feedName = foods[0];
   panel(
-    "亚洲象 · 踩踩背",
-    "灰蓝色的大象踩踩背正慢悠悠扇着耳朵。旁边铺着一块暖暖的草编按摩垫。",
+    "亚洲象 · 踩踩背（西南疏林大草原）",
+    "灰蓝色的大象踩踩背在 45 米宽的阳光草原上慢悠悠扇着耳朵，旁边榕树棚下铺着暖暖草编按摩垫。",
     [
       [
         "请踩踩背松松肩（15 分钟）",
@@ -1119,12 +1357,12 @@ function interactElephant() {
           fx("card");
           const first = logFauna("caicaibei");
           if (!state.item["踩踩背纪念章"]) mark("踩踩背纪念章");
-          tell(first ? "踩踩背轻手轻脚地帮你松了松肩，还送了你一枚「踩踩背纪念章」！" : "踩踩背轻手轻脚地帮你松了松肩，浑身轻松多了！");
+          tell(first ? "踩踩背轻手轻脚帮你松了松肩，还送了你一枚「踩踩背纪念章」！" : "踩踩背轻手轻脚帮你松了松肩，浑身轻松多了！");
           exit();
         },
       ],
       [
-        feedName ? `喂它吃 ${feedName}（余 ${state.item[feedName]}）` : "摸摸长鼻子（门口零食车可买苹果/胡萝卜）",
+        feedName ? `喂它吃 ${feedName}（余 ${state.item[feedName]}）` : "摸摸长鼻子",
         () => {
           if (feedName) state.item[feedName]--;
           el.happyUntil = elapsed + 4;
@@ -1145,203 +1383,293 @@ function interactPig() {
   const pig = parkState.pig;
   const foods = ["豆乳面包", "甜苹果", "胡萝卜条", "柚子"].filter((k) => (state.item[k] || 0) > 0);
   const feedName = foods[0];
-  const eveningVisit = state.time >= 16.5 && state.time < 20.5 && pig.position.x < -100;
+  const following = elapsed < pig.followUntil;
   panel(
-    "自由小猪 · 猪皮",
-    eveningVisit
-      ? "傍晚猪皮又溜达到 16 号门前，正和橘猫「柚皮」面对面贴贴！"
-      : "粉扑扑的小猪猪皮系着青绿领巾，摇着螺旋小尾巴仰头看你。",
+    "自由小猪 · 猪皮（阳光风车大牧场）",
+    "粉扑扑的小猪猪皮系着青绿领巾，摇着螺旋小尾巴仰头看你。它可以在整座湿地绿洲里陪你散步，到了公园大闸门会自动停下目送哦！",
     [
       [
-        "摸摸猪皮并喊它当散步搭子",
-        () => {
-          pig.happyUntil = elapsed + 3.2;
-          pig.followUntil = elapsed + 180;
-          pose("wave", 1.8);
-          fx("cat");
-          const first = logFauna("zhupi");
-          tell(first ? "结识自由小猪「猪皮」！它会当你的散步搭子一路跟着你！" : "猪皮哼唧两声原地转圈，开心地当起你的散步搭子！");
-          exit();
-        },
-      ],
-      ...(elapsed < pig.followUntil ? [["让猪皮先自己去玩一会儿", () => { pig.followUntil = 0; tell("猪皮摇摇尾巴，慢悠悠回草坪玩去了。"); exit(); }]] : []),
-      [
-        feedName ? `喂它一块 ${feedName}（余 ${state.item[feedName]}）` : "给它挠挠小肚皮",
+        feedName ? `喂 ${feedName} · 一起在园内散步 3 分钟` : "挠挠圆肚皮 · 喊它一起在园内散步",
         () => {
           if (feedName) state.item[feedName]--;
-          pig.happyUntil = elapsed + 4;
-          pig.followUntil = elapsed + 75;
-          pose("wave", 2);
+          pig.happyUntil = elapsed + 3.5;
+          pig.followUntil = elapsed + 180;
+          pose("wave", 1.8);
           fx("card");
-          logFauna("zhupi");
-          tell(feedName ? `猪皮大口吃掉${feedName}，开心得一路小跑跟着你！` : "猪皮舒服地哼哼两声，小卷尾甩成了风车。");
+          const first = logFauna("zhupi");
+          tell(first ? "结识了小猪「猪皮」！它开心原地转圈，决定陪你逛遍大公园~" : "猪皮哼哼两声，颠颠地跟上你在大公园散步！");
           exit();
         },
       ],
+      ...(following ? [["让猪皮回牧场自己玩", () => {
+        pig.followUntil = 0;
+        tell("猪皮摇摇小尾巴，蹦蹦跳跳回风车牧场玩去啦。");
+        exit();
+      }]] : []),
       ["查看生物手账", faunaBook],
     ],
   );
 }
 
-function interactAlpaca() {
-  const al = parkState.alpaca;
-  al.happyUntil = elapsed + 3.5;
-  al.bubbleStart = elapsed;
-  pose("wave", 1.8);
-  fx("bell");
-  const first = logFauna("maoqiu");
-  tell(first ? "结识安第斯羊驼「毛球」！它开心连蹦，还调皮吐出一串亮晶晶小泡泡！" : "毛球蓬松的卷毛软乎乎的，冲你吐出几个彩虹小泡泡。");
-}
-
-function interactDeer() {
-  parkState.deer.happyUntil = parkState.fawn.happyUntil = elapsed + 3.5;
-  pose("wave", 1.8);
-  fx("card");
-  const first = logFauna("taitai");
-  tell(first ? "结识梅花鹿家族「苔苔与小鹿」！它们朝你礼貌地鞠躬点头。" : "大鹿和小鹿一起点了点头，送来一片秋枫的清香。");
-}
-
-function interactKiwi() {
-  parkState.kiwi.happyUntil = elapsed + 3.6;
-  pose("wave", 1.8);
-  fx("bell");
-  const first = logFauna("kiwi");
-  tell(first ? "结识新西兰奇异鸟「毛猕猴」！圆滚滚的它晃着长嘴嗒嗒啄食还吹了声口哨！" : "毛猕猴摇着猕猴桃似的圆身子，用长嘴欢快地啄着苔藓虫干。");
-}
-
+// ======================== 绿洲内交互仲裁（含四座大门闸门 + 牧场闸门 + 全部 17 动物） ========================
 function parkOptions() {
-  if (!parkState || state.inRoom || state.layer || aboard) return [];
+  if (!parkState || !state.inPark || state.inRoom || state.layer || aboard) return [];
   const list = [];
-  const { elephant, pig, alpaca, deer, kiwi } = parkState;
-  if (distance(elephant.position) < 4.8)
+  const { elephant, giraffe, pig, alpaca, deer, kiwi, perimeterGates } = parkState;
+
+  // 1. 东南西北四座大闸门（推开回到城市对应区域）
+  for (const { meta } of perimeterGates) {
+    if (hypot(state.x - meta.ox, state.z - meta.oz) < 5.8) {
+      list.push({
+        x: meta.ox,
+        z: meta.oz,
+        name: `推开${meta.name} → 回${meta.cityLabel}`,
+        fn: () => exitOasis(meta.id),
+      });
+    }
+  }
+  // 2. 牧场内部双开木闸门（推开通行，防动物随意乱串）
+  for (const rg of ranchGates) {
+    if (hypot(state.x - rg.x, state.z - rg.z) < 4.2) {
+      const isOpen = elapsed < rg.openUntil;
+      list.push({
+        x: rg.x,
+        z: rg.z,
+        name: isOpen ? "关上牧场木闸门" : "推开牧场木闸门",
+        fn: () => {
+          rg.openUntil = isOpen ? 0 : elapsed + 4.5;
+          fx("door");
+          tell(isOpen ? "咔哒一声合上了木闸门。" : "推开了牧场木闸门，4 秒后会自动轻合。");
+        },
+      });
+    }
+  }
+  // 3. 动态漫步动物交互
+  if (distance(elephant.position) < 5.5)
     list.push({ x: elephant.position.x, z: elephant.position.z, name: "跟大象踩踩背玩", fn: interactElephant });
-  if (distance(pig.position) < 2.3)
+  if (distance(pig.position) < 3.0)
     list.push({ x: pig.position.x, z: pig.position.z, name: "摸摸小猪猪皮", fn: interactPig });
-  if (distance(alpaca.position) < 2.5)
-    list.push({ x: alpaca.position.x, z: alpaca.position.z, name: "给羊驼毛球梳毛", fn: interactAlpaca });
-  if (distance(deer.position) < 2.6)
-    list.push({ x: deer.position.x, z: deer.position.z, name: "喂梅花鹿一家", fn: interactDeer });
-  if (distance(kiwi.position) < 2.4)
-    list.push({ x: kiwi.position.x, z: kiwi.position.z, name: "喂奇异鸟毛猕猴", fn: interactKiwi });
+  if (distance(alpaca.position) < 3.2)
+    list.push({
+      x: alpaca.position.x, z: alpaca.position.z, name: "给羊驼毛球梳毛",
+      fn: () => {
+        alpaca.happyUntil = elapsed + 3.6;
+        alpaca.bubbleStart = elapsed;
+        pose("wave", 1.8); fx("bell");
+        const first = logFauna("maoqiu");
+        tell(first ? "结识安第斯羊驼「毛球」！它开心连蹦，吐出一串亮晶晶小泡泡！" : "毛球蓬松的卷毛软乎乎的，冲你吐出彩虹小泡泡。");
+      },
+    });
+  if (distance(deer.position) < 4.0)
+    list.push({
+      x: deer.position.x, z: deer.position.z, name: "喂红枫林梅花鹿一家",
+      fn: () => {
+        deer.happyUntil = parkState.fawn.happyUntil = elapsed + 3.6;
+        pose("wave", 1.8); fx("card");
+        const first = logFauna("taitai");
+        tell(first ? "结识秋枫林梅花鹿家族「苔苔与小鹿」！它们优雅地鞠躬点头。" : "大鹿和小鹿温柔点头致谢，秋枫林沙沙作响。");
+      },
+    });
+  if (distance(kiwi.position) < 3.2)
+    list.push({
+      x: kiwi.position.x, z: kiwi.position.z, name: "喂奇异鸟毛猕猴",
+      fn: () => {
+        kiwi.happyUntil = elapsed + 3.6;
+        pose("wave", 1.8); fx("bell");
+        const first = logFauna("kiwi");
+        tell(first ? "结识新西兰奇异鸟「毛猕猴」！圆滚滚的它嗒嗒啄食还吹了声口哨！" : "毛猕猴摇着圆身子，欢快啄起苔藓虫干。");
+      },
+    });
+  // 4. 定点展区互动（长颈鹿天空栈道、兔丘、水豚温泉、海獭、荷塘鸭、火烈鸟、鸭嘴兽、企鹅、熊猫、小熊猫、狐猴、猫头鹰、零食补给车）
+  const fixedSpots = [
+    [-68, 66.8, 7.5, "喂长颈鹿 · 高高", () => {
+      giraffe.happyUntil = elapsed + 4;
+      const onDeck = oasisSkywalkY(state.x, state.z) > 2.0;
+      pose("wave", 2); fx("card");
+      const first = logFauna("gaogao");
+      tell(onDeck
+        ? (first ? "站在 3.2 米天空栈道与长颈鹿「高高」四目平视！它温柔轻蹭你的手心。" : "高高从金合欢树间探过长脖子，温柔吃掉嫩树叶！")
+        : "走上旁边 3.2 米天空木栈道，就能和长颈鹿高高面对面平视哦！");
+    }],
+    [-46, -44, 5.2, "喂三叶草兔丘的垂耳兔", () => {
+      parkState.rabbitHappy = elapsed + 3.6; pose("wave", 1.8); fx("bell");
+      const first = logFauna("rabbits");
+      tell(first ? "结识三只垂耳兔！它们齐刷刷竖起耳朵蹦过来。" : "三只小兔子啃着胡萝卜，小尾巴一抖一抖。");
+    }],
+    [44, 41.5, 6.2, "摸摸温泉水豚一家", () => {
+      parkState.capy.happyUntil = parkState.capyBaby.happyUntil = elapsed + 3.4; pose("wave", 1.8); fx("card");
+      const first = logFauna("youdun");
+      tell(first ? "结识水豚一家「柚墩墩与小橘」！泡在温泉石池里稳如泰山。" : "一大一小两只水豚眯眼点头，头顶的柚子和橘子纹丝不动。");
+    }],
+    [16, 17, 5.5, "递贝壳给湿地海獭敲敲", () => {
+      parkState.otter.happyUntil = elapsed + 4.2; pose("wave", 1.8); fx("bell");
+      const first = logFauna("qiaoqiao");
+      tell(first ? "结识海獭「敲敲」！它翻身仰躺，把贝壳放在肚皮上叮当敲响！" : "敲敲在湿地大湖里仰泳拍肚皮，敲出清脆节拍。");
+    }],
+    [0, 0, 5.2, "在湖心亭喂荷塘小鸭 / 看手账", () => {
+      pose("wave", 1.8); fx("bell"); logFauna("ducks");
+      panel("白鹭湿地湖心亭", "四面都是 60 米宽阔的碧绿湖水与荷花滩，微风阵阵，可以静坐看云或翻看生物手账。", [
+        ["撒一把谷粒喂荷塘小鸭", () => { fx("card"); tell("四只小鸭嘎嘎游到木栈桥下，溅起一串亮晶晶的水花！"); exit(); }],
+        ["打开《柚灯生物手账》", faunaBook],
+        ["买动物零食（甜苹果/胡萝卜条）", () => market("绿洲补给亭", 0, 24, ["甜苹果", 4], ["胡萝卜条", 3])],
+      ]);
+    }],
+    [64, 44, 7.5, "喂红树滩火烈鸟群看起舞", () => {
+      parkState.flamingos.forEach(([f]) => (f.happyUntil = elapsed + 4)); pose("wave", 2); fx("card");
+      const first = logFauna("flamingos");
+      tell(first ? "结识五只粉红火烈鸟！它们同步展开粉色双翼在浅滩翩翩起舞。" : "五只火烈鸟齐刷刷抖开粉色羽毛，像一片绯红的云。");
+    }],
+    [46, 72.5, 6.2, "轻点溪面找澳洲鸭嘴兽平平", () => {
+      parkState.platypus.happyUntil = elapsed + 4; pose("wave", 1.8); fx("bell");
+      const first = logFauna("pingping");
+      tell(first ? "结识澳洲鸭嘴兽「平平」！它在清溪里翻身仰泳溅起水花。" : "平平晃着宽扁鸭嘴，在鹅卵石清溪里悠闲转圈。");
+    }],
+    [82, 74, 7.5, "抛小银鱼给冰岩企鹅家族", () => {
+      parkState.penguins.forEach(([pg]) => (pg.happyUntil = elapsed + 4.2));
+      parkState.penguinSlide = elapsed; pose("wave", 2); fx("card");
+      const first = logFauna("penguins");
+      tell(first ? "结识极地冰岩企鹅家族！摇摇拍着翅膀从长冰滑梯哧溜滑进了深蓝海湾！" : "企鹅们摇摇摆摆接住小银鱼，开心连拍小翅膀。");
+    }],
+    [34, -41.5, 5.5, "递鲜竹笋给大熊猫团团", () => {
+      parkState.panda.happyUntil = elapsed + 4.2; pose("wave", 2); fx("card");
+      const first = logFauna("tuantuan");
+      tell(first ? "结识竹海大熊猫「团团」！它抱着鲜竹笋左右摇晃幸福打滚！" : "团团在竹海里咔嚓咔嚓啃着竹笋，圆耳朵一抖一抖。");
+    }],
+    [52, -41.8, 5.2, "举苹果吸引树冠小熊猫红豆", () => {
+      parkState.redPanda.happyUntil = elapsed + 4; pose("wave", 2); fx("bell");
+      const first = logFauna("hongdou");
+      tell(first ? "结识小熊猫「红豆」！它在高木廊桥上直立起身双爪讨苹果！" : "红豆甩着蓬松条纹大尾巴，好奇凑近闻苹果香。");
+    }],
+    [38, -74.5, 5.5, "陪环尾狐猴条条晒太阳", () => {
+      parkState.lemur.sunUntil = elapsed + 5.5; pose("sit", 3.5); tickClock(0.25); fx("card");
+      const first = logFauna("tiaotiao");
+      tell(first ? "结识环尾狐猴「条条」！它立刻盘腿张开双臂面朝太阳打坐！" : "条条在猴面包树下张臂晒太阳，长尾巴悠哉轻摇。");
+    }],
+    [88, -31.5, 5.0, "听守望树屋猫头鹰咕咕讲趣事", () => {
+      parkState.owl.happyUntil = elapsed + 4.5; fx("bell");
+      const first = logFauna("gugu");
+      tell((first ? "结识树屋猫头鹰「咕咕」！" : "") + "咕咕眨眨金黄圆眼：这片 5.7 万㎡ 的无马路绿洲里有东南西北四座大闸门，晴夜站上西南 3.2 米长颈鹿天空栈道还能看流星哦！");
+    }],
+  ];
+  for (const [fx, fz, reach, name, fn] of fixedSpots) {
+    if (hypot(state.x - fx, state.z - fz) < reach) list.push({ x: fx, z: fz, name, fn });
+  }
   return list;
 }
 
-// ======================== 每帧动画与自由巡游逻辑 ========================
-
-function moveAnimal(obj, tx, tz, speed, dt) {
-  const dx = tx - obj.position.x, dz = tz - obj.position.z;
-  const dist = hypot(dx, dz);
-  if (dist > 18) { obj.position.x = tx; obj.position.z = tz; return false; }
-  if (dist < 0.12) return false;
-  const stepDist = min(dist, speed * dt);
-  obj.position.x += (dx / dist) * stepDist;
-  obj.position.z += (dz / dist) * stepDist;
-  const targetRot = atan2(dx, dz), diff = targetRot - obj.rotation.y;
-  obj.rotation.y += atan2(sin(diff), cos(diff)) * min(1, dt * 8);
-  return true;
-}
-
+// ======================== 每帧动画（仅在绿洲可见时更新，全员零抖动平滑步态） ========================
 function tickPark(dt) {
-  if (!parkState) return;
+  if (!parkState || !state.inPark) return;
   const t = elapsed, rain = state.weather === 1, night = state.time >= 21 || state.time < 6;
   const {
     elephant, giraffe, pig, alpaca, rabbits, capy, capyBaby, otter, ducks,
     flamingos, platypus, penguins, panda, redPanda, lemur, deer, fawn, kiwi, owl, steam,
+    cy0, pgy0, ply0,
   } = parkState;
 
-  // 1. 大象踩踩背（每第 7 天上午 9:00-11:30 开启周日主街慢巡游！）
-  const parade = state.day % 7 === 0 && state.time >= 9 && state.time < 11.5 && !rain;
-  let ex = 38.2 + sin(t * 0.24) * 1.9, ez = 14.8 + cos(t * 0.19) * 1.5;
-  if (t < elephant.massageUntil) { ex = 39.0; ez = 16.4; }
-  else if (parade) {
-    const pAng = t * 0.14;
-    ex = 52 + sin(pAng) * 26;
-    ez = 4.2;
+  // 0. 牧场实体双开木闸门平滑旋转动画
+  for (const rg of ranchGates) {
+    const targetAng = elapsed < rg.openUntil ? 1.38 : 0;
+    rg.angle += (targetAng - rg.angle) * min(1, dt * 6);
+    rg.leftLeaf.rotation.y = rg.angle;
+    rg.rightLeaf.rotation.y = -rg.angle;
   }
-  else if (rain) { ex = 35.2; ez = 11.0; }
-  else if (night && t >= elephant.happyUntil) { ex = 35.6; ez = 11.4; }
-  const elMove = moveAnimal(elephant, ex, ez, 1.35, dt);
-  if (t < elephant.massageUntil) {
-    const faceMat = atan2(41.8 - elephant.position.x, 16.6 - elephant.position.z);
-    elephant.rotation.y += atan2(sin(faceMat - elephant.rotation.y), cos(faceMat - elephant.rotation.y)) * min(1, dt * 6);
+
+  // 1. 大象踩踩背：西南 45m 疏林大草原平滑漫步（按摩时稳稳走回草垫）
+  let elOverride = null;
+  if (t < elephant.massageUntil) elOverride = { x: -45.2, z: 54.0, startDist: 0.8, stopDist: 0.45 };
+  else if (rain) elOverride = { x: -48.0, z: 54.0, startDist: 1.2, stopDist: 0.6 };
+  const elBlend = stepWander(elephant, 1.25, 1.3, dt, elOverride);
+  if (t < elephant.massageUntil && elBlend < 0.2) {
+    elephant.rotation.y = smoothAngleStep(elephant.rotation.y, atan2(-42 - elephant.position.x, 54 - elephant.position.z), 2.5, dt);
   }
-  elephant.tick(t, elMove, rain, night);
+  elephant.tick(t, elBlend, rain, night, dt);
 
   // 2. 长颈鹿高高
-  giraffe.tick(t);
+  giraffe.tick(t, dt);
 
-  // 3. 小猪猪皮
-  let pigMove = false, pigSleep = false;
-  const following = t < pig.followUntil && !state.inRoom && !state.layer && !aboard;
-  if (following) {
-    const dx = state.x - pig.position.x, dz = state.z - pig.position.z, dist = hypot(dx, dz);
-    if (dist > 28) pig.followUntil = 0;
-    else if (dist > 1.75) pigMove = moveAnimal(pig, state.x - (dx / dist) * 1.4, state.z - (dz / dist) * 1.4, dist > 4 ? 3.8 : 2.35, dt);
-    else {
-      const lookHero = atan2(dx, dz);
-      pig.rotation.y += atan2(sin(lookHero - pig.rotation.y), cos(lookHero - pig.rotation.y)) * min(1, dt * 6);
+  // 3. 小猪猪皮：大牧场自由巡游 / 牧场内跟随（一旦玩家走出牧场木闸门或靠近大闸门，自动在门内停步告别脱离，绝不跑出围栏！）
+  let pigOverride = null;
+  let pigSleep = false;
+  if (t < pig.followUntil) {
+    const leftRanch = state.x > -12.5 || state.z > -12.5;
+    const distHero = hypot(state.x - pig.position.x, state.z - pig.position.z);
+    if (leftRanch) {
+      pig.followUntil = 0;
+      pig.happyUntil = t + 2.5;
+      tell("猪皮在牧场木闸门内停下摇了摇小尾巴，目送你走出去啦（它不会跑出围栏哦~）", 4.2);
+    } else if (distHero > 34) {
+      pig.followUntil = 0;
+    } else {
+      const tx = clamp(state.x, -100, -16), tz = clamp(state.z, -100, -16);
+      pigOverride = { x: tx, z: tz, startDist: 2.3, stopDist: 1.45 };
     }
-  } else if (state.time >= 16.5 && state.time < 20.5) {
-    pigMove = moveAnimal(pig, -145.9 + sin(t * 0.6) * 0.35, -19.25 + cos(t * 0.5) * 0.25, 1.8, dt);
-    if (!pigMove) pig.rotation.y = -1.2;
   } else if (night) {
-    pigMove = moveAnimal(pig, 49.8, 14.6, 1.5, dt);
-    pigSleep = !pigMove;
-  } else {
-    pigMove = moveAnimal(pig, 51.2 + sin(t * 0.45) * 2.8, 18.6 + cos(t * 0.36) * 2.2, 1.6, dt);
+    pigOverride = { x: -72, z: -70, startDist: 1.5, stopDist: 0.7 };
+    pigSleep = hypot(pig.position.x + 72, pig.position.z + 70) < 1.2;
   }
-  pig.tick(t, pigMove, rain, pigSleep);
+  const pigBlend = stepWander(pig, pigOverride && t < pig.followUntil ? 2.8 : 1.35, 2.2, dt, pigOverride);
+  // 硬约束：猪皮坐标始终保持在西北阳光牧场围栏内
+  pig.position.x = clamp(pig.position.x, -102, -15.5);
+  pig.position.z = clamp(pig.position.z, -102, -15.5);
+  pig.tick(t, pigBlend, rain, pigSleep, dt);
 
-  // 4. 羊驼毛球 + 三只垂耳兔
-  moveAnimal(alpaca, 50.2 + sin(t * 0.22) * 1.8, 23.8 + cos(t * 0.18) * 1.5, 0.9, dt);
-  alpaca.tick(t);
+  // 4. 羊驼毛球（大草坡平滑巡游）+ 三只垂耳兔
+  const alpBlend = stepWander(alpaca, 1.05, 1.6, dt);
+  alpaca.tick(t, alpBlend);
   const rabHappy = t < parkState.rabbitHappy;
   for (let i = 0; i < rabbits.length; i++) {
     const [r, rx, rz, ph] = rabbits[i];
-    const hop = abs(sin(t * (rabHappy ? 9 : 3.2) + ph));
-    at(r, rx + sin(t * 0.5 + ph) * 0.45, 0.09 + hop * (rabHappy ? 0.28 : 0.08), rz + cos(t * 0.45 + ph) * 0.4);
-    r.rotation.y = atan2(cos(t * 0.5 + ph), -sin(t * 0.45 + ph));
+    const hop = abs(sin(t * (rabHappy ? 8 : 2.6) + ph));
+    const nx = rx + sin(t * 0.35 + ph) * 1.4, nz = rz + cos(t * 0.3 + ph) * 1.2;
+    at(r, nx, oasisFootY(nx, nz) + 0.04 + hop * (rabHappy ? 0.24 : 0.06), nz);
+    r.rotation.y = smoothAngleStep(r.rotation.y, atan2(cos(t * 0.35 + ph) * 1.4, -sin(t * 0.3 + ph) * 1.2), 2.5, dt);
   }
 
-  // 5. 水豚一家 + 蒸汽 + 水獭 + 荷塘鸭 + 火烈鸟 + 鸭嘴兽 + 企鹅
+  // 5. 水豚温泉 + 海獭 + 湿地大湖四只小鸭 + 五只火烈鸟 + 鸭嘴兽 + 极地冰岩企鹅
   capy.tick(t);
   capyBaby.tick(t + 0.7);
   for (let i = 0; i < steam.length; i++) {
-    const phase = (t * 0.42 + i * 0.33) % 1;
-    steam[i].position.y = 0.52 + phase * 0.85;
-    steam[i].scale.setScalar(0.11 + 0.08 * sin(phase * P));
+    const phase = (t * 0.38 + i * 0.22) % 1;
+    steam[i].position.y = cy0 + 0.52 + phase * 1.05;
+    steam[i].scale.setScalar(0.14 + 0.1 * sin(phase * P));
   }
   otter.tick(t);
   for (let i = 0; i < ducks.length; i++) {
-    const ang = t * (0.45 + i * 0.14) + i * P;
-    const dx = 66.2 + cos(ang) * (2.2 - i * 0.65), dz = 19.0 + sin(ang) * (1.2 - i * 0.25);
-    at(ducks[i], dx, 0.21 + 0.015 * sin(t * 4 + i), dz);
-    ducks[i].rotation.y = atan2(-sin(ang) * 2.2, cos(ang) * 1.2);
+    const ang = t * (0.28 + i * 0.06) + i * 1.57;
+    const dx = cos(ang) * (16 + i * 2.8), dz = sin(ang) * (12 + i * 1.8);
+    at(ducks[i], dx, -0.22 + 0.015 * sin(t * 3.5 + i), dz);
+    ducks[i].rotation.y = atan2(-sin(ang) * (16 + i * 2.8), cos(ang) * (12 + i * 1.8));
   }
   flamingos.forEach(([f, , , ph]) => f.tick(t, ph));
-  const plAng = t * 0.55;
-  at(platypus, 61.0 + cos(plAng) * 1.05, 0.2, 26.2 + sin(plAng) * 0.65);
-  platypus.rotation.y = atan2(-sin(plAng) * 1.05, cos(plAng) * 0.65);
+  const plAng = t * 0.42;
+  at(platypus, 46 + cos(plAng) * 3.2, ply0 + 0.16, 78 + sin(plAng) * 2.2);
+  platypus.rotation.y = atan2(-sin(plAng) * 3.2, cos(plAng) * 2.2);
   const slideAge = t - parkState.penguinSlide;
-  if (slideAge >= 0 && slideAge < 2.2) {
-    const sp = min(1, slideAge / 1.1);
-    at(penguins[0][0], mix(69.4, 67.2, sp), mix(1.32, 0.26, sp), mix(27.6, 28.4, sp));
-    penguins[0][0].rotation.y = -1.3;
+  if (slideAge >= 0 && slideAge < 2.6) {
+    const sp = min(1, slideAge / 1.3);
+    at(penguins[0][0], mix(89.2, 83.2, sp), mix(pgy0 + 2.95, pgy0 + 0.22, sp), mix(79.4, 80.2, sp));
+    penguins[0][0].rotation.y = -1.45;
   } else {
-    at(penguins[0][0], 69.5, 1.32, 27.6);
-    penguins[0][0].rotation.y = -0.8;
+    at(penguins[0][0], 89.2, pgy0 + 2.95, 79.4);
+    penguins[0][0].rotation.y = -0.9;
   }
   penguins.forEach(([pg, , , , ph]) => pg.tick(t, ph));
 
-  // 6. 北园：大熊猫、小熊猫、环尾狐猴、梅花鹿一家、奇异鸟、猫头鹰
+  // 6. 东北竹海山谷 + 35m 秋枫鹿林（大鹿 + 小鹿丝滑无抖动！）+ 奇异鸟 + 猫头鹰
   panda.tick(t);
-  redPanda.tick(t);
-  lemur.tick(t);
-  const dMove = moveAnimal(deer, 61.2 + sin(t * 0.26) * 2.4, -16.8 + cos(t * 0.2) * 1.8, 1.1, dt);
-  deer.tick(t, dMove);
-  const fMove = moveAnimal(fawn, deer.position.x + 1.2, deer.position.z - 0.8, 1.05, dt);
-  fawn.tick(t, fMove);
-  const kMove = moveAnimal(kiwi, 68.0 + sin(t * 0.42) * 1.8, -19.2 + cos(t * 0.35) * 1.3, 1.2, dt);
-  kiwi.tick(t, kMove);
+  redPanda.tick(t, dt);
+  lemur.tick(t, dt);
+  const deerBlend = stepWander(deer, 1.05, 1.35, dt);
+  deer.tick(t, deerBlend, dt);
+  const fawnBlend = stepWander(fawn, 1.12, 1.5, dt, {
+    x: deer.position.x - sin(deer.rotation.y) * 2.2,
+    z: deer.position.z - cos(deer.rotation.y) * 2.2,
+    startDist: 2.6,
+    stopDist: 1.45,
+  });
+  fawn.tick(t, fawnBlend, dt);
+  const kiwiBlend = stepWander(kiwi, 0.95, 1.8, dt);
+  kiwi.tick(t, kiwiBlend, dt);
   owl.tick(t, night);
 }

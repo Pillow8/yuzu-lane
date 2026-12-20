@@ -74,16 +74,16 @@ function initCozy() {
   if (cozyReady) return;
   cozyReady = true;
 
-  // 1. 预创建 36 颗四季氛围粒子（夏夜萤火虫 / 春樱 / 秋枫 / 冬雪，零 GC 分配）
+  // 1. 预创建 36 颗四季氛围粒子（挂载到 scene，城内与 5.7 万㎡ 绿洲大公园均可生效，零 GC 分配）
   const particles = [];
   for (let i = 0; i < 36; i++) {
-    const p = ball(outside, yolk, 0, -20, 0, 1);
+    const p = ball(scene, yolk, 0, -20, 0, 1);
     p.visible = false;
     particles.push({ mesh: p, seed: i * 1.73, rx: (rand() - 0.5) * 32, rz: (rand() - 0.5) * 32, h: 0.8 + rand() * 5.2 });
   }
 
-  // 2. 雨后彩虹拱桥（5 层柔和彩带，横跨白沙河上空）
-  const rainbow = group(outside, 0, 2, 118);
+  // 2. 雨后彩虹拱桥（5 层柔和彩带，城内与绿洲均可仰望）
+  const rainbow = group(scene, 0, 2, 118);
   const rbCols = [0xf28b79, 0xf6c373, 0xf2e38a, 0x8cd1a4, 0x84c2e6];
   for (let i = 0; i < rbCols.length; i++) {
     const seg = new T.Mesh(
@@ -94,8 +94,8 @@ function initCozy() {
   }
   rainbow.visible = false;
 
-  // 3. 晴夜星空与划过流星
-  const skyGroup = group(outside, 0, 0, 0);
+  // 3. 晴夜星空与划过流星（城内与绿洲晴夜均可见）
+  const skyGroup = group(scene, 0, 0, 0);
   const stars = [];
   for (let i = 0; i < 28; i++) {
     const ang = (i / 28) * TAU + 0.2, dist = 120 + (i % 5) * 28;
@@ -172,7 +172,8 @@ function saveWish(text) {
 function cozyOptions() {
   if (!cozyCtx || state.inRoom || state.layer || aboard) return [];
   const res = [];
-  // 1. 偶遇 12 只隐藏小柚子精灵
+  // 1. 偶遇 12 只隐藏小柚子精灵（仅城内室外）
+  if (!state.inPark) {
   for (let i = 0; i < spriteSpots.length; i++) {
     const [sx, sz, where] = spriteSpots[i];
     if (hypot(state.x - sx, state.z - sz) < 2.2) {
@@ -198,8 +199,9 @@ function cozyOptions() {
       });
     }
   }
-  // 2. 黄昏街头艺人驻足听曲
-  if (buskerPos && hypot(state.x - buskerPos[0], state.z - buskerPos[1]) < 3.0) {
+  }
+  // 2. 黄昏街头艺人驻足听曲（仅城内）
+  if (!state.inPark && buskerPos && hypot(state.x - buskerPos[0], state.z - buskerPos[1]) < 3.0) {
     res.push({
       x: buskerPos[0],
       z: buskerPos[1],
@@ -212,9 +214,12 @@ function cozyOptions() {
       },
     });
   }
-  // 3. 晴朗夜晚在 2.2m 长颈鹿观景高台许愿
+  // 3. 晴朗夜晚在高台许愿（城内 2.2m 观星台 或 绿洲 3.2m 长颈鹿天空观景台）
   const hr = state.time;
-  if ((hr >= 20 || hr < 5) && state.weather !== 1 && footY(state.x, state.z) > 1.5) {
+  const onHighDeck = state.inPark
+    ? (typeof oasisSkywalkY === "function" && oasisSkywalkY(state.x, state.z) > 2.0)
+    : footY(state.x, state.z) > 1.5;
+  if ((hr >= 20 || hr < 5) && state.weather !== 1 && onHighDeck) {
     res.push({ x: state.x, z: state.z, name: "✨ 对星空流星许愿", fn: makeStarWish });
   }
   return res;
@@ -270,7 +275,7 @@ function tickCozy(dt) {
     if (m.material.color.getHex() !== pCol) m.material.color.setHex(pCol);
     const px = center.x + ((it.rx + (s === 0 ? sin(t * 0.6 + it.seed) * 2.5 : t * 0.6)) % 28 + 42) % 28 - 14;
     const pz = center.z + ((it.rz + cos(t * 0.5 + it.seed) * 2) % 28 + 42) % 28 - 14;
-    const baseH = groundY(px, pz);
+    const baseH = state.inPark ? oasisFootY(px, pz) : groundY(px, pz);
     const py = s === 0
       ? baseH + 0.7 + abs(sin(t * 1.1 + it.seed)) * 2.4
       : baseH + ((it.h - t * (s === 3 ? 0.9 : 0.65)) % 6 + 6) % 6 + 0.3;
@@ -312,8 +317,8 @@ function tickCozy(dt) {
     c.busker.rotation.y = 0.2 + 0.12 * sin(t * 1.3);
   }
 
-  // 8. 猪皮散步搭子路过邻居时，邻居偶尔夸猪皮可爱
-  if (parkState && t < parkState.pig.followUntil && t - c.lastPigPraise > 18 && !state.inRoom && !state.layer) {
+  // 8. 猪皮散步搭子路过邻居时，邻居偶尔夸猪皮可爱（仅城内，如今猪皮严格留在绿洲内）
+  if (parkState && !state.inPark && t < parkState.pig.followUntil && t - c.lastPigPraise > 18 && !state.inRoom && !state.layer) {
     for (const n of npc) {
       if (n.o.visible && hypot(n.o.position.x - parkState.pig.position.x, n.o.position.z - parkState.pig.position.z) < 4.2) {
         c.lastPigPraise = t;

@@ -44,13 +44,15 @@ function redraw() {
   $("who").textContent =
     (state.inRoom
       ? homes[state.roomId][0]
-      : slice
-        ? "联合剖面"
-        : state.layer
-          ? floorNames[state.layer]
-          : vista
-            ? "全城总览"
-            : zones[zone()]) +
+      : state.inPark
+        ? "湿地绿洲大公园"
+        : slice
+          ? "联合剖面"
+          : state.layer
+            ? floorNames[state.layer]
+            : vista
+              ? "全城总览"
+              : zones[zone()]) +
     " · " +
     residents[state.id].name;
   $("clock").textContent =
@@ -105,6 +107,8 @@ function reset() {
   state.bike = null;
   state.roomId = 0;
   state.inRoom = false;
+  state.inPark = false;
+  if (parkState) parkState.pig.followUntil = 0;
   if (leavingRoom) restoreCamera(false);
   state.facing = 2.66;
   slice = vista = auto = false;
