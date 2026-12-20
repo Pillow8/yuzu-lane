@@ -79,6 +79,7 @@ const outside = group(scene),
   people = group(outside);
 inside.visible = false;
 const sight = { value: new T.Vector4() },
+  worldCurve = { value: new T.Vector3() }, // focus XZ, curvature in 1/metres
   seasonU = { value: 0 };
 const timeU = { value: 0 },
   glowU = { value: 0 },
@@ -90,6 +91,115 @@ const geos = new Map(),
 function memo(k, fn) {
   if (!geos.has(k)) geos.set(k, fn());
   return geos.get(k);
+}
+// Project the curved surface only in the colour pass. Shadow casters and receivers
+// both stay in the original world space so the cached shadow map moves with the land.
+function curveShader(s, style) {
+  s.uniforms.worldCurve = worldCurve;
+  s.vertexShader = `uniform vec3 worldCurve;
+    ${style ? "uniform float tm; varying vec3 vp;" : ""}
+    ` + s.vertexShader.replace("#include <project_vertex>", `
+    vec4 p0 = vec4(transformed, 1.);
+    #ifdef USE_BATCHING
+      p0 = batchingMatrix * p0;
+    #endif
+    #ifdef USE_INSTANCING
+      p0 = instanceMatrix * p0;
+    #endif
+    p0 = modelMatrix * p0;
+    ${style ? "vp = p0.xyz;" : ""}
+    ${style === "canopy" ? "transformed.x+=.039*sin(tm*1.56+vp.x+vp.y*.527);" : ""}
+    ${T.ShaderChunk.project_vertex.replace("gl_Position =", `
+      float run = max(length(p0.xz - worldCurve.xy) - 9., 0.);
+      float arc = min(run, 60.);
+      mvPosition.xyz -= viewMatrix[1].xyz * (worldCurve.z * arc * (2. * run - arc));
+      gl_Position =`)}`);
+  // A fixed screen-space pattern gives overlapping leaves the same coverage.
+  s.fragmentShader = `float coverageNoise() {
+    return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  }
+  ` + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+    #ifdef OPAQUE
+      if (opacity < 1. && coverageNoise() >= opacity) discard;
+    #endif`);
+}
+function curvePlainShader(s) {
+  curveShader(s, null);
+}
+// The sea spans kilometres. Keep its outer rim, but spend vertices only around
+// the playable coast; bending just the four corners would sink the whole river.
+function seaGrid(w, d) {
+  const g = new T.BoxGeometry(1, 1, 1, 100, 1, 100);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    if (abs(x) < .5) p.setX(i, x * 780 / w);
+    if (abs(z) < .5) p.setZ(i, z * 780 / d);
+  }
+  return g;
+}
+// Terrain draping and static batching can leave very long triangles. Bisect
+// their longest horizontal edges once at load, sharing midpoints across faces.
+function prepareCurveMesh(o) {
+  if (!o.isMesh) return;
+  const m = o.material;
+  if (m.onBeforeCompile === T.Material.prototype.onBeforeCompile)
+    m.onBeforeCompile = curvePlainShader;
+  if (o.isInstancedMesh) return;
+  const g = o.geometry, sx = abs(o.scale.x), sz = abs(o.scale.z);
+  const style = m.customProgramCacheKey();
+  if (style === "water" && sx > 1000) {
+    o.geometry = seaGrid(sx, sz);
+    return;
+  }
+  // Road paint is only millimetres above the asphalt. Other surfaces can
+  // tolerate longer chords, especially the many narrow strips on facades.
+  const span = style === "road" ? 2.4 : style === "paving" ? 3.8 : 8;
+  const ids = g.index?.array, count = ids ? ids.length : g.attributes.position.count;
+  let pos = g.attributes.position.array;
+  const length2 = (a, b) =>
+    ((pos[3 * a] - pos[3 * b]) * sx) ** 2 + ((pos[3 * a + 2] - pos[3 * b + 2]) * sz) ** 2;
+  let start = 0;
+  for (; start < count; start += 3) {
+    const a = ids ? ids[start] : start,
+      b = ids ? ids[start + 1] : start + 1,
+      c = ids ? ids[start + 2] : start + 2;
+    if (max(length2(a, b), length2(b, c), length2(c, a)) > span * span) break;
+  }
+  if (start === count) return;
+  const attrs = Object.entries(g.attributes).map(([name, a]) => ({
+    name, size: a.itemSize, data: Array.from(a.array),
+  }));
+  pos = attrs.find(a => a.name === "position").data;
+  const indices = [], midpoints = new Map();
+  function split(a, b, c) {
+    const ab = length2(a, b), bc = length2(b, c), ca = length2(c, a);
+    if (max(ab, bc, ca) <= span * span) {
+      indices.push(a, b, c);
+      return;
+    }
+    if (bc > ab && bc >= ca) [a, b, c] = [b, c, a];
+    else if (ca > ab) [a, b, c] = [c, a, b];
+    const key = min(a, b) * 4294967296 + max(a, b);
+    let mid = midpoints.get(key);
+    if (mid === undefined) {
+      mid = pos.length / 3;
+      midpoints.set(key, mid);
+      for (const { size, data } of attrs)
+        for (let j = 0; j < size; j++) data.push((data[a * size + j] + data[b * size + j]) * .5);
+    }
+    split(a, mid, c);
+    split(mid, b, c);
+  }
+  for (let i = 0; i < start; i++) indices.push(ids ? ids[i] : i);
+  for (let i = start; i < count; i += 3)
+    if (ids) split(ids[i], ids[i + 1], ids[i + 2]);
+    else split(i, i + 1, i + 2);
+  const refined = new T.BufferGeometry();
+  for (const { name, size, data } of attrs)
+    refined.setAttribute(name, new T.Float32BufferAttribute(data, size));
+  refined.setIndex(indices);
+  o.geometry = refined;
 }
 function mat(style = "clay") {
   if (materials.has(style)) return materials.get(style);
@@ -124,19 +234,7 @@ function mat(style = "clay") {
       glow: glowU,
       wet: wetU,
     });
-    s.vertexShader =
-      "uniform float tm; varying vec3 vp;\n" +
-      s.vertexShader.replace(
-        "#include <project_vertex>",
-        `
- vec4 p0=vec4(transformed,1.);
- #ifdef USE_INSTANCING
- p0=instanceMatrix*p0;
- #endif
- vp=(modelMatrix*p0).xyz;
- ${style === "canopy" ? "transformed.x+=.039*sin(tm*1.56+vp.x+vp.y*.527);" : ""}
- #include <project_vertex>`,
-      );
+    curveShader(s, style);
     s.fragmentShader =
       `varying vec3 vp;uniform vec4 sight;uniform float season,hours5;uniform float tm,glow,wet;
  float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -151,7 +249,8 @@ function mat(style = "clay") {
  float u=dot(delta,axis)/max(.01,dot(axis,axis));
  if(u>0.0 && u<1.05 && dot(delta,delta)>.99){
  float r2=dot(delta-u*axis,delta-u*axis);
- if(r2<.59+.37*u+.057*sin(7.*u)) discard;
+ float edge=.59+.37*u+.057*sin(7.*u);
+ if(r2<edge*1.3 && coverageNoise()>=smoothstep(edge*.7,edge*1.3,r2)) discard;
  }}
  float n=noise2(vec2(q.x+q.z,q.y+q.z)*14.);
  float key5=hash(floor(vec2((q.x+q.z)*.31,(q.y+.06)*.31)));
@@ -183,6 +282,8 @@ const unique = new Map();
 function mesh(p, geo, c, x, y, z, w, h, d, style = "clay") {
   let raw = c?.isMaterial,
     key = raw ? "" : style + ":" + color(c).getHexString();
+  if (raw && c.onBeforeCompile === T.Material.prototype.onBeforeCompile)
+    c.onBeforeCompile = curvePlainShader;
   if (!raw && !unique.has(key)) {
     let m = mat(style).clone();
     m.customProgramCacheKey = mat(style).customProgramCacheKey;

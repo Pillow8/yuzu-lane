@@ -34,6 +34,7 @@ const def = () => ({
   miniMap: !matchMedia("(pointer:coarse)").matches && !navigator.maxTouchPoints,
   miniZoom: true,
   comfort: false,
+  curveWorld: true,
   fauna: {},
   sprites: [],
   wish: "",
@@ -100,7 +101,7 @@ function readSave(raw) {
         (f.extra === undefined || (Array.isArray(f.extra) && f.extra.length <= 8 &&
           f.extra.every(a => record(a) && typeof a.id === "string" && point(a) && Number.isInteger(a.r) && a.r >= 0 && a.r <= 3))) &&
         (!f.guest || (point(f.guest) && indexOfList(residents, f.guest.id))))) throw Error("无效的生活记录");
-  for (const k of ["camLock", "miniMap", "miniZoom", "comfort", "inPark", "inAqua"])
+  for (const k of ["camLock", "miniMap", "miniZoom", "comfort", "curveWorld", "inPark", "inAqua"])
     if (typeof out[k] !== "boolean") out[k] = defaults[k];
   if (out.inPark && (out.inRoom || out.layer)) out.inPark = false;
   if (out.inAqua && (out.inRoom || out.layer || out.inPark)) out.inAqua = false;

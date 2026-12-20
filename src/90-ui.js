@@ -221,6 +221,8 @@ function menu() {
     "歇一会儿",
     "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。K 锁视角，V 换视角。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
       (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁俯仰(可左右转) · 解锁 (K)" : "锁定上下俯仰与视角 (K)") + '</button><button id="comfortBtn" class="' + (state.comfort ? "on" : "") + '">' + (state.comfort ? "防晕舒适模式：已开启" : "防晕舒适模式：关闭") + "</button></div>") +
+      '<div class="row" style="margin-top:8px"><button id="curveBtn" aria-pressed="' + state.curveWorld +
+      '" class="' + (state.curveWorld ? "on" : "") + '">滚筒地平线：' + (state.curveWorld ? "开" : "关") + "</button></div>" +
       "<h3>画质</h3>" +
       row(["低", "中", "高"], "q", null, state.quality) +
       "<br>" +
@@ -261,6 +263,12 @@ function menu() {
       redraw();
       menu();
     };
+  $("curveBtn").onclick = () => {
+    state.curveWorld = !state.curveWorld;
+    save();
+    redraw();
+    menu();
+  };
   buttons("q", (i) => {
     state.quality = i;
     resize();

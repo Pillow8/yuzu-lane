@@ -130,6 +130,55 @@ function sunlight() {
     dirty = false;
   }
 }
+outside.traverse(prepareCurveMesh);
+oasisRoot.traverse(prepareCurveMesh);
+
+let curveBlend = 0;
+function updateCurve(x, z, dt) {
+  const separateWorld = state.inRoom || state.layer || state.inAqua;
+  const enabled = state.curveWorld && !separateWorld && !vista && !slice && !lens;
+  // Keep the old anchor while fading out: overview and photo targets can jump
+  // hundreds of metres. A newly loaded interior must never inherit the bend.
+  const c = worldCurve.value;
+  if (enabled) {
+    c.x = x;
+    c.y = z;
+  }
+  curveBlend = clamp(curveBlend + (enabled ? dt : -dt) / .42, 0, 1);
+  c.z = separateWorld ? 0 : .004 * curveBlend * curveBlend * (3 - 2 * curveBlend);
+}
+
+// Static vertex-colour batches already own their materials. Isolate any shared
+// pieces once per occluder, keeping the original shader hooks and texture maps.
+function prepareFade(item, root) {
+  const local = new Map();
+  item.fadeMaterials = [];
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (!m.vertexColors) {
+      if (!local.has(m)) {
+        const copy = m.clone();
+        copy.onBeforeCompile = m.onBeforeCompile;
+        copy.customProgramCacheKey = m.customProgramCacheKey;
+        local.set(m, copy);
+      }
+      o.material = local.get(m);
+    }
+    item.fadeMaterials.push(o.material);
+  });
+}
+function fadeOccluder(item, target, dt) {
+  const previous = item.coverage ?? 1;
+  const amount = dt / (target < previous ? .22 : .34);
+  const next = previous + clamp(target - previous, -amount, amount);
+  if (next === previous) return;
+  item.coverage = next;
+  const alpha = next * next * (3 - 2 * next);
+  for (let i = 0; i < item.fadeMaterials.length; i++)
+    item.fadeMaterials[i].opacity = alpha;
+}
+for (const t of crowns) prepareFade(t, t.a);
 const look = new V();
 let actualYaw = state.yaw;
 // Test both the intended and the displayed line of sight during a turn.
@@ -304,6 +353,7 @@ function frame(dt = 0) {
   }
   actualYaw = a;
   cam.lookAt(look);
+  updateCurve(x, z, dt);
   if (lens) {
     x = look.x;
     z = look.z;
@@ -328,35 +378,56 @@ function frame(dt = 0) {
   }
 
   sunwalk.visible = true;
-  for (let t of crowns) {
+  for (let i = 0; i < crowns.length; i++) {
+    const t = crowns[i];
+    const distance = hypot(t.x - x, t.z - z);
+    const range = vista || lens ? 1 : clamp((77 - distance) / 8, 0, 1);
+    if (!range && !t.a.visible) continue;
     let u = clamp(
       ((t.x - x) * deltaX + (t.z - z) * deltaZ) /
         (deltaX * deltaX + deltaZ * deltaZ + 0.01),
       0.01,
       1,
     );
-    let hide =
+    const blocked =
       !first &&
       !room &&
       !lens &&
       !vista &&
+      !slice &&
       hypot(x + u * deltaX - t.x, z + u * deltaZ - t.z) < t.h * 0.41 &&
       h + height * u > t.a.position.y + t.h * 0.29 &&
       h + height * u < t.a.position.y + t.h * 1.13;
-    if (hypot(t.x - x, t.z - z) > 77 && !vista && !lens) hide = true;
-    if (t.a.visible === hide) {
-      t.a.visible = !hide;
+    // Keep the entire tree in the shadow pass even at minimum coverage.
+    fadeOccluder(t, blocked ? .2 : range, dt);
+    const visible = t.coverage !== 0;
+    if (t.a.visible !== visible) {
+      t.a.visible = visible;
       dirty = true;
     }
   }
-  for (let a of sides) {
-    let show = first || cam.position.x * a.x + cam.position.z * a.z < 1.88;
-    if (!vista && !room && hypot(a.x - x, a.z - z) > 73) show = false;
-    if (show !== a.o.visible) {
-      a.o.visible = show;
+}
+// The window plane is attached lazily by paneView. Include it in the same fade
+// as its wall, and start each room with the camera-facing wall already cut away.
+let lastWalls = null;
+function fadeWalls(dt) {
+  if (!state.inRoom) {
+    lastWalls = null;
+    return;
+  }
+  const first = activeCamera().mode === 3 && !vista;
+  for (let i = 0; i < sides.length; i++) {
+    const a = sides[i];
+    const show = first || cam.position.x * a.x + cam.position.z * a.z < 1.88;
+    if (!a.fadeMaterials) prepareFade(a, a.o);
+    fadeOccluder(a, show ? 1 : 0, sides === lastWalls ? dt : 1);
+    const visible = a.coverage !== 0;
+    if (visible !== a.o.visible) {
+      a.o.visible = visible;
       dirty = true;
     }
   }
+  lastWalls = sides;
 }
 window.addEventListener("resize", resize);
 resize();
@@ -379,6 +450,7 @@ function play(t) {
   frame(dt);
   updateMini();
   paneView();
+  fadeWalls(dt);
   sunlight();
   updateRigs();
   if (elapsed - lastHud > 0.139) {
@@ -412,9 +484,11 @@ function warmDoor() {
     space();
     frame(0);
     paneView();
+    fadeWalls(0);
     sunlight();
     r.render(scene, cam);
   } finally {
+    lastWalls = null;
     state = before;
     invalidateCamera();
     space();
