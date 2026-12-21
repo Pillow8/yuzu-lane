@@ -201,25 +201,34 @@ const miniLandmarksSvg = miniLandmarks
 const oasisMiniSvg = `
   <rect x="-124" y="-124" width="248" height="248" rx="14" fill="#88bc6e"/>
   <rect x="-106" y="-106" width="92" height="92" rx="10" fill="#98cc78" stroke="#62944b" stroke-width="2" stroke-dasharray="6 4"/>
-  <rect x="-106" y="14" width="92" height="92" rx="10" fill="#c0cf76" stroke="#859648" stroke-width="1.5"/>
+  <rect x="-90" y="-88" width="32" height="36" rx="5" fill="#a8d585" stroke="#7d5c38" stroke-width="1.2"/>
+  <rect x="-52" y="-96" width="32" height="28" rx="5" fill="#bfe29b" stroke="#ffffff" stroke-width="1.5"/>
+  <rect x="-106" y="14" width="92" height="92" rx="10" fill="#c4d172" stroke="#859648" stroke-width="1.5"/>
+  <rect x="-58" y="40" width="26" height="23" rx="5" fill="#d3d884" stroke="#8c673b" stroke-width="1.2"/>
+  <rect x="-44" y="68" width="26" height="28" rx="5" fill="#d6dc88" stroke="#8c673b" stroke-width="1.2"/>
   <rect x="14" y="14" width="92" height="92" rx="10" fill="#7fc19c" stroke="#458a6d" stroke-width="1.5"/>
-  <rect x="58" y="54" width="48" height="50" rx="10" fill="#cbe5ef" stroke="#5ba0bd" stroke-width="1.5"/>
-  <rect x="14" y="-106" width="92" height="92" rx="10" fill="#73b16d" stroke="#447d43" stroke-width="1.5"/>
-  <rect x="54" y="-100" width="50" height="54" rx="10" fill="#c79e65" opacity=".75"/>
+  <rect x="58" y="54" width="48" height="50" rx="10" fill="#d2e8f2" stroke="#5ba0bd" stroke-width="1.5"/>
+  <rect x="14" y="-106" width="92" height="92" rx="10" fill="#6ca967" stroke="#447d43" stroke-width="1.5"/>
+  <rect x="54" y="-100" width="50" height="54" rx="10" fill="#cc9758" opacity=".82"/>
   <circle cx="0" cy="0" r="55" fill="none" stroke="#ead9b8" stroke-width="5.5"/>
   <path d="M0 -114V114M-114 0H114" stroke="#ead9b8" stroke-width="7"/>
   <ellipse cx="0" cy="0" rx="36" ry="27" fill="#52b9c2" stroke="#d5c69c" stroke-width="3"/>
+  <circle cx="-21" cy="16" r="4.2" fill="#8bc271"/><circle cx="-22" cy="-14" r="3.6" fill="#8bc271"/><circle cx="22" cy="-13" r="3.8" fill="#8bc271"/>
   <path d="M0 -31V31M-39 0H39" stroke="#c89460" stroke-width="5.5"/>
   <circle cx="0" cy="0" r="9.5" fill="#9bc97b" stroke="#c89460" stroke-width="2"/>
   <circle cx="44" cy="48" r="9" fill="#62c5be" stroke="#7d8a8c" stroke-width="2"/>
   <circle cx="68" cy="44" r="10" fill="#78d0d6"/>
   <circle cx="84" cy="80" r="13" fill="#469cc4"/>
-  <text class="mm-zone" x="-60" y="-58">阳光萌宠牧场</text>
-  <text class="mm-zone" x="-60" y="60">热带疏林草原</text>
-  <text class="mm-zone" x="58" y="-70">秋枫鹿林</text>
-  <text class="mm-zone" x="34" y="-36">青竹海</text>
-  <text class="mm-zone" x="52" y="34">温泉水泽</text>
-  <text class="mm-zone" x="82" y="84">极地冰湾</text>
+  <text class="mm-zone" x="-74" y="-68">风车小猪</text>
+  <text class="mm-zone" x="-36" y="-80">云朵羊圈</text>
+  <text class="mm-zone" x="-76" y="-32">羊驼坡</text>
+  <text class="mm-zone" x="-76" y="72">长颈鹿</text>
+  <text class="mm-zone" x="-45" y="54">大象区</text>
+  <text class="mm-zone" x="-31" y="84">斑马牧场</text>
+  <text class="mm-zone" x="78" y="-72">秋枫鹿林</text>
+  <text class="mm-zone" x="34" y="-44">青竹熊猫</text>
+  <text class="mm-zone" x="48" y="34">温泉红树</text>
+  <text class="mm-zone" x="82" y="84">极地冰洞</text>
   <text class="mm-river" x="0" y="3">白鹭湿地大湖</text>
   ${OASIS_GATES.map((g) => `<g transform="translate(${g.ox} ${g.oz})"><circle r="6" fill="#2d7a53" stroke="#fff" stroke-width="2"/><text class="mm-lm" y="${g.oz < 0 ? 14 : -9}">${g.shortLabel || g.name.slice(0, 4)}</text></g>`).join("")}
 `;
@@ -345,12 +354,14 @@ function updateMini() {
       : "鲸鲨 40m 全景巨幕大厅";
   } else if (inPark) {
     spotName = oasisLakeFactor(x, z) < 1.15 ? "白鹭湿地大湖"
+      : x < -14 && z < -64 && x > -56 ? "西北 · 白栅栏云朵羊圈"
       : x < -10 && z < -10 ? "西北 · 阳光萌宠大牧场"
+      : x < -14 && x > -47 && z > 65 ? "西南 · 斑马疏林牧场"
       : x < -10 && z > 10 ? "西南 · 热带疏林大草原"
-      : x > 50 && z > 50 ? "东南 · 南极极地冰湾"
-      : x > 10 && z > 10 ? "东南 · 温泉水泽与浅滩"
+      : x > 50 && z > 50 ? "东南 · 南极冰洞海湾"
+      : x > 10 && z > 10 ? "东南 · 温泉溪谷与红树滩"
       : x > 50 && z < -40 ? "东北 · 秋枫梅花鹿林"
-      : x > 10 && z < -10 ? "东北 · 东方青竹海山谷"
+      : x > 10 && z < -10 ? "东北 · 翠竹熊猫谷"
       : "柚灯湿地绿洲 · 主环道";
   } else {
     const inSouth = x >= 29 && x <= 75 && z >= 5 && z <= 37;
@@ -433,30 +444,32 @@ function guide() {
   if (state.inPark) {
     const { x, z } = state;
     const spots = [
-      ["🌿 白鹭湿地湖心亭（大湖中心）", 0, 0],
-      ["🐘 踩踩背 · 西南疏林大草原", ...faunaPosition("caicaibei")],
-      ["🦒 高高 · 3.2m 长颈鹿天空栈道", -52, 71],
-      ["🐷 猪皮 · 西北风车大牧场", ...faunaPosition("zhupi")],
-      ["🦙 毛球 · 阳光牧场羊驼草丘", ...faunaPosition("maoqiu")],
-      ["🐰 三叶草兔丘（三只垂耳兔）", -46, -44],
-      ["🍊 柚墩墩 · 东南岩石温泉溪谷", 44, 41.5],
-      ["🦩 粉红火烈鸟 · 红树浅水泻湖", 64, 44],
-      ["🇦🇺 平平 · 澳洲鹅卵石清溪", 46, 72.5],
-      ["🐧 摇摇晃晃 · 南极极地冰岩湾", 82, 74],
-      ["🐼 团团 · 东北四川翠竹海", 34, -41.5],
-      ["🍎 红豆 · 树冠高木桥廊", 52, -41.8],
-      ["🇲🇬 条条 · 猴面包树阳光坡", 38, -74.5],
-      ["🦌 苔苔与小鹿 · 35m 秋枫鹿林", ...faunaPosition("taitai")],
-      ["🇳🇿 毛猕猴 · 蕨类苔藓幽谷", ...faunaPosition("kiwi")],
-      ["🦉 咕咕 · 林间守望树屋", 88, -31.5],
+      ["🌿 白鹭湿地湖心亭（锦鲤/白鹭）", 0, 0],
+      ["🐘 踩踩背母子 · 大象榕荫保护区", -45, 54],
+      ["🦒 高高家族 · 3.2m 长颈鹿天空栈道", -52, 71],
+      ["🦓 斑斑斑马群 · 斑马疏林牧场", -31, 66],
+      ["🐷 猪皮一家 · 风车红屋小猪院", -64, -54.5],
+      ["🦙 毛球羊驼群 · 羊驼干草山坡", -70, -24],
+      ["🐰 五只垂耳兔 · 霍比特三叶草兔丘", -46, -43],
+      ["🐑 云朵绵羊群 · 白栅栏绵羊圈", -36, -66],
+      ["🍊 柚墩墩四口 · 阶梯岩石温泉谷", 38, 44],
+      ["🦩 七只火烈鸟 · 红树浅水泻湖", 60, 44],
+      ["🇦🇺 平平安安 · 鹅卵石拱桥清溪", 46, 72.5],
+      ["🐧 六只企鹅 · 南极冰洞海湾", 76, 76],
+      ["🐼 团团圆圆 · 翠竹海熊猫谷", 34, -40],
+      ["🍎 红豆栗子 · 树冠高木桥廊", 52, -40],
+      ["🇲🇬 条条狐猴群 · 猴面包树阳光台", 38, -73],
+      ["🦌 苔苔家族 · 三色秋枫鹿林", 72, -62],
+      ["🇳🇿 两只奇异鸟 · 蕨类苔藓幽谷", 76, -24],
+      ["🦉 咕咕 · 双层松木守望塔", 86, -31.5],
     ];
     const svg = `<svg viewBox="-124 -124 248 248" class="atlas">${oasisMiniSvg}` +
       (state.goal ? `<circle cx="${state.goal.x}" cy="${state.goal.z}" r="7" fill="none" stroke="#af3134" stroke-width="2.5"/>` : "") +
       `<circle cx="${x}" cy="${z}" r="5.5" fill="#e44c37" stroke="#fff" stroke-width="2"/></svg>`;
     sheet(
       "🌿 城郊 · 柚灯湿地绿洲生态半岛（57,600㎡）",
-      `<p>位于柚灯里东海城郊的无马路自然生态半岛，由 4 条城市观光接驳专线直连城区。点击任意生态区可标记方向或乘园内观光车前往。</p>${svg}` +
-      `<h3>🐾 6 大专属生态区与 17 位伙伴</h3><div class="tiles">` +
+      `<p>位于柚灯里东海城郊的生态活态绿洲：16 处分区围栏/地形栖息地、20 个物种 54+ 位动物伙伴与 4 条城市观光接驳专线。点击任意展区可标记方向或乘园内观光车直达。</p>${svg}` +
+      `<h3>🐾 16 处分区栖息地与 20 个物种</h3><div class="tiles">` +
       spots.map(([n], i) => `<button data-ospot="${i}">${n}</button>`).join("") +
       `<button id="openFauna">📖 打开《柚灯生物手账》</button></div>` +
       `<h3>🚌 四条返城观光接驳专线</h3><div class="tiles">` +
