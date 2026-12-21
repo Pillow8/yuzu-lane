@@ -95,7 +95,7 @@ function citizen(p, id, player = false, customLook = null) {
     customHatCol = null,
     customBagCol = null,
     customStyle = 0,
-    npcBag = false,
+    hasBag = false,
     npcShoe = bark,
     npcAccessory = "";
   if (customLook) {
@@ -107,7 +107,7 @@ function citizen(p, id, player = false, customLook = null) {
     customHatCol = customLook.hatCol ?? null;
     customBagCol = customLook.bagCol ?? null;
     customStyle = customLook.style ?? 0;
-    npcBag = !!customLook.bag;
+    hasBag = !!customLook.bag;
     npcShoe = customLook.shoe ?? bark;
     npcAccessory = customLook.acc ?? "";
   } else if (player && typeof state !== "undefined" && state?.outfit?.custom) {
@@ -118,9 +118,15 @@ function citizen(p, id, player = false, customLook = null) {
     hat = cf.hat ?? "none";
     customHatCol = cf.hatCol ?? 0x296f6e;
     customBagCol = cf.bagCol ?? 0xab542e;
-    customStyle = cf.style || 0;
-  } else if (player && typeof state !== "undefined" && state?.coat) {
-    coat = [coat, teal, rose, blue][state.coat];
+    customStyle = cf.style ?? 4;
+    hasBag = !!cf.bag;
+  } else if (player) {
+    // 玩家极简初始化默认装：清爽纯棉短袖 T 恤 + 牛仔长裤 + 帆布鞋，默认不戴帽、不背双肩包
+    hat = "none";
+    customStyle = 4;
+    hasBag = false;
+    coat = typeof state !== "undefined" && state?.coat ? [0xfff3df, teal, rose, blue][state.coat] : 0xfff3df;
+    tr = 0x3b546e;
   } else if (!player) {
     // 10 位核心居民各自专属差异化服装版型与职业手作配饰（1人1套高定，绝不批量复制！）
     const uniq = [
@@ -139,7 +145,7 @@ function citizen(p, id, player = false, customLook = null) {
       if (uniq.hat) hat = uniq.hat;
       if (uniq.hatCol) customHatCol = uniq.hatCol;
       if (uniq.bagCol) customBagCol = uniq.bagCol;
-      if (uniq.bag) npcBag = true;
+      if (uniq.bag) hasBag = true;
       customStyle = uniq.style || 0;
       npcShoe = uniq.shoe || bark;
       npcAccessory = uniq.acc || "";
@@ -245,30 +251,41 @@ function citizen(p, id, player = false, customLook = null) {
     1,
   );
   mouth.rotation.z = P * 1.13;
+  const isTee = customStyle === 4;
   ball(body, coat, 0, 0.247, 0, 0.518, 0.54, 0.374, "felt");
   cyl(body, coat, 0, 0.188, 0, 0.5, 0.292, 0.94, "felt").scale.z = 0.361;
-  ball(body, color(coat, 0.87), 0, 0.055, 0, 0.505, 0.115, 0.37, "felt");
+  ball(body, color(coat, 0.9), 0, 0.055, 0, 0.505, 0.115, 0.37, "felt");
   for (let s of [-1, 1]) {
-    ball(
-      body,
-      light,
-      s * 0.071,
-      0.442,
-      0.109,
-      0.175,
-      0.084,
-      0.149,
-      "felt",
-    ).rotation.z = 0.42 * s;
+    if (!isTee) {
+      ball(
+        body,
+        light,
+        s * 0.071,
+        0.442,
+        0.109,
+        0.175,
+        0.084,
+        0.149,
+        "felt",
+      ).rotation.z = 0.42 * s;
+    }
     ball(head, hair, 0.251 * s, 0.155, 0.163, 0.148, 0.264, 0.16).rotation.z =
       s * 0.39;
     if (id % 3 === 0)
       ball(head, hair, 0.281 * s, 0.005, -0.107, 0.189, 0.34, 0.237);
   }
-  ball(body, light, 0, 0.463, 0.019, 0.355, 0.099, 0.331);
+  if (isTee) {
+    // 利落纯棉圆领罗纹边（无厚重外套领）
+    ring(body, color(coat, 0.88), 0, 0.478, 0.015, 0.125, 0.026, true);
+  } else {
+    ball(body, light, 0, 0.463, 0.019, 0.355, 0.099, 0.331);
+  }
   cyl(body, skin, 0, 0.521, 0.013, 0.174, 0.152);
   rounded(body, tr, 0, 0.019, 0, 0.408, 0.161, 0.306);
-  if (customStyle === 1) {
+  if (isTee) {
+    // 极简纯棉 T 恤：胸前淡色精致小口袋点缀，清爽日常无冗余饰件
+    rounded(body, color(coat, 0.92), -0.11, 0.29, 0.184, 0.115, 0.115, 0.026);
+  } else if (customStyle === 1) {
     // 暖棉连帽卫衣：袋鼠前兜 + 白色抽绳 + 背后兜帽
     rounded(body, color(coat, 0.85), 0, 0.15, 0.185, 0.3, 0.14, 0.06);
     for (let s of [-1, 1]) cyl(body, milk, s * 0.055, 0.34, 0.185, 0.018, 0.18);
@@ -306,7 +323,7 @@ function citizen(p, id, player = false, customLook = null) {
   } else if (npcAccessory === "stripe") {
     flat(body, yolk, 0, 0.21, 0.198, 0.36, 0.042, 0.02);
   }
-  if (player || npcBag || (!customLook && id === 8)) {
+  if (hasBag || (!player && !customLook && id === 8)) {
     let pack = customBagCol ?? (id === 8 ? blue : 0xab542e);
     rounded(body, pack, 0, 0.255, -0.206, 0.413, 0.432, 0.241);
     rounded(body, oak, 0, 0.164, -0.339, 0.346, 0.182, 0.097);
@@ -320,12 +337,20 @@ function citizen(p, id, player = false, customLook = null) {
   for (let s of [-1, 1]) {
     let a = group(body, s * 0.265, 0.371, 0),
       hand = group(a, 0, -0.218, 0);
-    ball(a, coat, 0, -0.073, 0, 0.217, 0.345, 0.229, "felt");
-    ball(a, coat, 0, -0.184, 0, 0.185, 0.184, 0.21, "felt");
-    ball(hand, skin, -s * 0.057, -0.135, 0.074, 0.078, 0.099, 0.092);
-    cyl(hand, linen, 0, -0.097, 0, 0.178, 0.044, 1, "felt");
-    rounded(hand, color(coat, 0.82), 0, -0.041, 0, 0.16, 0.149, 0.18);
-    ball(hand, skin, 0, -0.149, 0.018, 0.164, 0.18, 0.167);
+    ball(a, coat, 0, -0.073, 0, 0.217, isTee ? 0.26 : 0.345, 0.229, "felt");
+    if (isTee) {
+      // 短袖 T 恤露出自然手臂与小手，无厚重袖口
+      cyl(a, skin, 0, -0.175, 0, 0.132, 0.13);
+      cyl(hand, skin, 0, -0.055, 0, 0.125, 0.145);
+      ball(hand, skin, -s * 0.052, -0.135, 0.068, 0.072, 0.092, 0.086);
+      ball(hand, skin, 0, -0.149, 0.018, 0.156, 0.172, 0.16);
+    } else {
+      ball(a, coat, 0, -0.184, 0, 0.185, 0.184, 0.21, "felt");
+      ball(hand, skin, -s * 0.057, -0.135, 0.074, 0.078, 0.099, 0.092);
+      cyl(hand, linen, 0, -0.097, 0, 0.178, 0.044, 1, "felt");
+      rounded(hand, color(coat, 0.82), 0, -0.041, 0, 0.16, 0.149, 0.18);
+      ball(hand, skin, 0, -0.149, 0.018, 0.164, 0.18, 0.167);
+    }
     arms.push([a, hand, s]);
     let u = group(body, s * 0.116, 0, 0),
       l = group(u, 0, -0.219, 0);
@@ -338,9 +363,11 @@ function citizen(p, id, player = false, customLook = null) {
     legs.push([u, l, s]);
   }
   // All articulated tokens use cached geometry. Fold unused hand props to zero scale.
-  for(let s of [-1,1]){
-    rounded(body,light,s*.084,.45,.166,.15,.094,.074).rotation.z=-s*.5
-    rounded(body,oak,s*.092,.156,.182,.076,.047,.046)
+  if (!isTee) {
+    for(let s of [-1,1]){
+      rounded(body,light,s*.084,.45,.166,.15,.094,.074).rotation.z=-s*.5
+      rounded(body,oak,s*.092,.156,.182,.076,.047,.046)
+    }
   }
   let scarf=group(body,0,.473,.02)
   ball(scarf,id%2?rust:yolk,0,0,0,.555,.138,.467,"felt");rounded(scarf,red,.123,-.114,.195,.133,.28,.067)

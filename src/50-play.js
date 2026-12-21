@@ -45,7 +45,7 @@ const def = () => ({
   aquarium: ["yuzucarp", "silverfish", "clownfish"],
   caught: {},
   lanterns: 0,
-  outfit: { custom: false },
+  outfit: { custom: false, hat: "none", bag: false, style: 4 },
   rain: false,
   item: {},
   wallet: residents.map((a) => a.versions[0].balance),
@@ -110,14 +110,15 @@ function readSave(raw) {
     ? {
         custom: v.outfit.custom,
         hat: typeof v.outfit.hat === "string" ? v.outfit.hat : "none",
+        bag: typeof v.outfit.bag === "boolean" ? v.outfit.bag : false,
         hatCol: Number.isInteger(v.outfit.hatCol) ? v.outfit.hatCol : 0xf0a63a,
-        topCol: Number.isInteger(v.outfit.topCol) ? v.outfit.topCol : 0x317f7c,
-        pantsCol: Number.isInteger(v.outfit.pantsCol) ? v.outfit.pantsCol : 0x353b45,
-        hairCol: Number.isInteger(v.outfit.hairCol) ? v.outfit.hairCol : 0x6c4a38,
+        topCol: Number.isInteger(v.outfit.topCol) ? v.outfit.topCol : 0xfff2dc,
+        pantsCol: Number.isInteger(v.outfit.pantsCol) ? v.outfit.pantsCol : 0x3d6899,
+        hairCol: Number.isInteger(v.outfit.hairCol) ? v.outfit.hairCol : 0x542e29,
         bagCol: Number.isInteger(v.outfit.bagCol) ? v.outfit.bagCol : 0xd96b43,
-        style: [0, 1, 2, 3].includes(v.outfit.style) ? v.outfit.style : 0,
+        style: [0, 1, 2, 3, 4].includes(v.outfit.style) ? v.outfit.style : 4,
       }
-    : { custom: false };
+    : { custom: false, hat: "none", bag: false, style: 4 };
   out.fauna = record(v.fauna)
     ? Object.fromEntries(Object.entries(v.fauna).filter(([k, n]) => typeof k === "string" && Number.isSafeInteger(n) && n >= 0))
     : {};

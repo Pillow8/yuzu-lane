@@ -900,7 +900,7 @@ const OUTFIT_HATS = [
   ["cap", "🧢 街角鸭舌帽"],
   ["crown", "👑 迷你星光小皇冠"],
 ];
-const OUTFIT_STYLES = ["经典暖绒开衫", "连帽袋鼠兜卫衣", "海军水手大翻领", "复古撞色背带装"];
+const OUTFIT_STYLES = ["经典暖绒开衫", "连帽袋鼠兜卫衣", "海军水手大翻领", "复古撞色背带装", "极简纯棉 T 恤（默认）"];
 const OUTFIT_COLORS = [
   [0x317f7c, "青瓷松绿"],
   [0xe2777a, "草莓珊瑚粉"],
@@ -914,24 +914,26 @@ const OUTFIT_COLORS = [
   [0x6c4a38, "栗子深棕"],
 ];
 const OUTFIT_PRESETS = [
-  ["🍊 柚灯星光旅人", { custom: true, hat: "yuzu", hatCol: 0xf0a63a, topCol: 0x317f7c, pantsCol: 0x353b45, hairCol: 0x6c4a38, bagCol: 0xd96b43, style: 1 }],
-  ["🌊 海底世界水手", { custom: true, hat: "straw", hatCol: 0x3d6899, topCol: 0x3d6899, pantsCol: 0xfff2dc, hairCol: 0x353b45, bagCol: 0xf0a63a, style: 2 }],
-  ["🐰 草莓奶油兔兔", { custom: true, hat: "bunny", hatCol: 0xfff2dc, topCol: 0xe2777a, pantsCol: 0xfff2dc, hairCol: 0x6c4a38, bagCol: 0xf0a63a, style: 3 }],
-  ["🌿 湿地森林探险家", { custom: true, hat: "cap", hatCol: 0x6b9c5e, topCol: 0xd96b43, pantsCol: 0x6c4a38, hairCol: 0x353b45, bagCol: 0x6b9c5e, style: 0 }],
-  ["👑 星空小王子", { custom: true, hat: "crown", hatCol: 0xf0a63a, topCol: 0x8a64a6, pantsCol: 0x353b45, hairCol: 0xfff2dc, bagCol: 0x3d6899, style: 1 }],
+  ["👕 极简日常 T 恤（无帽无包）", { custom: true, hat: "none", bag: false, hatCol: 0xf0a63a, topCol: 0xfff2dc, pantsCol: 0x3d6899, hairCol: 0x542e29, bagCol: 0xd96b43, style: 4 }],
+  ["🍊 柚灯星光旅人", { custom: true, hat: "yuzu", bag: true, hatCol: 0xf0a63a, topCol: 0x317f7c, pantsCol: 0x353b45, hairCol: 0x6c4a38, bagCol: 0xd96b43, style: 1 }],
+  ["🌊 海底世界水手", { custom: true, hat: "straw", bag: false, hatCol: 0x3d6899, topCol: 0x3d6899, pantsCol: 0xfff2dc, hairCol: 0x353b45, bagCol: 0xf0a63a, style: 2 }],
+  ["🐰 草莓奶油兔兔", { custom: true, hat: "bunny", bag: true, hatCol: 0xfff2dc, topCol: 0xe2777a, pantsCol: 0xfff2dc, hairCol: 0x6c4a38, bagCol: 0xf0a63a, style: 3 }],
+  ["🌿 湿地森林探险家", { custom: true, hat: "cap", bag: true, hatCol: 0x6b9c5e, topCol: 0xd96b43, pantsCol: 0x6c4a38, hairCol: 0x353b45, bagCol: 0x6b9c5e, style: 0 }],
+  ["👑 星空小王子", { custom: true, hat: "crown", bag: false, hatCol: 0xf0a63a, topCol: 0x8a64a6, pantsCol: 0x353b45, hairCol: 0xfff2dc, bagCol: 0x3d6899, style: 1 }],
 ];
 
 function applyOutfitPatch(patch) {
   state.outfit = {
     custom: true,
-    hat: "yuzu",
+    hat: "none",
+    bag: false,
     hatCol: 0xf0a63a,
-    topCol: 0x317f7c,
-    pantsCol: 0x353b45,
-    hairCol: 0x6c4a38,
+    topCol: 0xfff2dc,
+    pantsCol: 0x3d6899,
+    hairCol: 0x542e29,
     bagCol: 0xd96b43,
-    style: 0,
-    ...(state.outfit || {}),
+    style: 4,
+    ...(state.outfit?.custom ? state.outfit : {}),
     ...patch,
   };
   choose(state.id);
@@ -940,37 +942,47 @@ function applyOutfitPatch(patch) {
 }
 
 function openWardrobe(fromShop = false) {
-  const cur = state.outfit || { custom: false, hat: "none", style: 0 };
-  const hatName = OUTFIT_HATS.find(([k]) => k === cur.hat)?.[1] || "默认";
-  const styleName = OUTFIT_STYLES[cur.style || 0];
+  const cur = state.outfit?.custom
+    ? state.outfit
+    : { custom: false, hat: "none", bag: false, style: 4 };
+  const hatName = OUTFIT_HATS.find(([k]) => k === cur.hat)?.[1] || "不戴帽子";
+  const styleName = OUTFIT_STYLES[cur.style ?? 4];
+  const bagText = cur.bag ? "已背双肩包" : "未背背包";
   panel(
     fromShop ? "👗 织云穿搭工坊 · 自由定制造型" : "👗 我的自由穿搭衣橱",
-    `<p>像《我的世界》和动森一样自由定制你的专属造型，从此在街上绝不与任何 NPC 撞脸！当前：<strong>${cur.custom ? `${styleName} · ${hatName}` : "默认居民穿搭"}</strong></p>`,
+    `<p>所有帽子与背包都可自由穿脱！当前：<strong>${styleName} · ${hatName} · ${bagText}</strong></p>`,
     [
-      ["✨ 精选主题套装（一键换装）", () => panel("精选主题套装", "选一套喜欢的主题立刻穿在身上，之后仍可单改配色与帽子：", [
+      ["✨ 精选主题套装（一键换装）", () => panel("精选主题套装", "选一套喜欢的主题立刻穿在身上，之后仍可单独脱帽、脱包或改色：", [
         ...OUTFIT_PRESETS.map(([name, cfg]) => [name, () => { applyOutfitPatch(cfg); tell("已换上「" + name + "」！"); openWardrobe(fromShop); }]),
         ["返回穿搭工坊", () => openWardrobe(fromShop)],
       ])],
-      ["🎩 挑选帽子 / 头饰（7 款）", () => panel("挑选帽子与头饰", "选一款头饰立刻戴上：", [
-        ...OUTFIT_HATS.map(([k, label]) => [(cur.custom && cur.hat === k ? "✓ " : "") + label, () => { applyOutfitPatch({ hat: k }); openWardrobe(fromShop); }]),
+      [`🎩 帽子 / 头饰：${hatName}`, () => panel("挑选或脱掉帽子", "选择「不戴帽子」即可完全脱掉头饰：", [
+        ...OUTFIT_HATS.map(([k, label]) => [(cur.hat === k ? "✓ " : "") + label, () => { applyOutfitPatch({ hat: k }); openWardrobe(fromShop); }]),
         ["返回穿搭工坊", () => openWardrobe(fromShop)],
       ])],
-      ["🧥 切换上衣版型（4 款）", () => panel("切换上衣版型", "支持开衫、连帽卫衣、水手大翻领与复古背带装：", [
-        ...OUTFIT_STYLES.map((label, idx) => [(cur.custom && cur.style === idx ? "✓ " : "") + label, () => { applyOutfitPatch({ style: idx }); openWardrobe(fromShop); }]),
+      [`🎒 双肩背包：${cur.bag ? "已背上（点击脱掉）" : "已脱掉（点击背上）"}`, () => {
+        const nextBag = !cur.bag;
+        applyOutfitPatch({ bag: nextBag });
+        tell(nextBag ? "已背上双肩包！" : "已脱掉双肩包，一身轻松~");
+        openWardrobe(fromShop);
+      }],
+      ["👕 切换上衣版型（含极简 T 恤共 5 款）", () => panel("切换上衣版型", "支持极简纯棉 T 恤、开衫、连帽卫衣、水手大翻领与复古背带装：", [
+        ...OUTFIT_STYLES.map((label, idx) => [((cur.style ?? 4) === idx ? "✓ " : "") + label, () => { applyOutfitPatch({ style: idx }); openWardrobe(fromShop); }]),
         ["返回穿搭工坊", () => openWardrobe(fromShop)],
       ])],
-      ["🎨 自定义上衣颜色", () => colorPickerMenu("上衣颜色", "topCol", fromShop)],
-      ["👖 自定义裤子颜色", () => colorPickerMenu("裤子颜色", "pantsCol", fromShop)],
-      ["💇 自定义发色", () => colorPickerMenu("头发颜色", "hairCol", fromShop)],
-      ["🎒 自定义帽子与背包颜色", () => panel("帽子与背包配色", "分别定制帽子和双肩包色彩：", [
-        ["挑选帽子主色", () => colorPickerMenu("帽子主色", "hatCol", fromShop)],
-        ["挑选背包颜色", () => colorPickerMenu("背包颜色", "bagCol", fromShop)],
+      ["🎨 自定义上衣 / 裤子 / 发色", () => panel("自由改色", "选择想要调色的部位：", [
+        ["上衣颜色", () => colorPickerMenu("上衣颜色", "topCol", fromShop)],
+        ["裤子颜色", () => colorPickerMenu("裤子颜色", "pantsCol", fromShop)],
+        ["头发颜色", () => colorPickerMenu("头发颜色", "hairCol", fromShop)],
+        ["帽子主色", () => colorPickerMenu("帽子主色", "hatCol", fromShop)],
+        ["背包颜色", () => colorPickerMenu("背包颜色", "bagCol", fromShop)],
         ["返回穿搭工坊", () => openWardrobe(fromShop)],
       ])],
       ["🎲 随机来一套灵感穿搭", () => {
         applyOutfitPatch({
           custom: true,
           hat: pick(OUTFIT_HATS)[0],
+          bag: rand() > 0.45,
           hatCol: pick(OUTFIT_COLORS)[0],
           topCol: pick(OUTFIT_COLORS)[0],
           pantsCol: pick(OUTFIT_COLORS)[0],
@@ -981,12 +993,13 @@ function openWardrobe(fromShop = false) {
         tell("🎲 换上了一套全新的随机灵感穿搭！");
         openWardrobe(fromShop);
       }],
-      ["↺ 恢复默认居民外观", () => {
-        state.outfit = { custom: false };
+      ["🧼 脱掉全部配饰 · 恢复极简初始装（T 恤+长裤+鞋）", () => {
+        state.outfit = { custom: false, hat: "none", bag: false, style: 4 };
+        state.ribbon = false;
         choose(state.id);
         save();
-        tell("已恢复默认居民造型。");
-        exit();
+        tell("已脱掉全部帽包配饰，回到清爽 T 恤 + 长裤 + 鞋子的初始状态！");
+        openWardrobe(fromShop);
       }],
     ],
   );
