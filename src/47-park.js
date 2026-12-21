@@ -139,6 +139,10 @@ function pickWanderTarget(obj, ai) {
 
 function stepWander(obj, speed, turnRate, dt, overrideTarget = null) {
   const ai = obj.ai;
+  if(obj.animal?.visit && !obj.animal.visit.leave) {
+    ai.blend*=Math.exp(-dt*7);
+    return ai.blend;
+  }
   if (overrideTarget) {
     ai.tx = overrideTarget.x;
     ai.tz = overrideTarget.z;
@@ -177,745 +181,834 @@ function stepWander(obj, speed, turnRate, dt, overrideTarget = null) {
   return ai.blend;
 }
 
-// ======================== 动物程序化建模（全部采用平滑 blend 步态，杜绝抖动） ========================
-function buildElephant(parent, baby = false) {
-  portrait = true;
-  const o = group(parent);
-  const slate = baby ? 0x8ea8b8 : 0x7e99ab, belly = 0xa9bfcc, earIn = 0xe8b7a5, tusk = 0xfff5dc;
-  const body = group(o, 0, 1.12, 0);
-  ball(body, slate, 0, 0.08, -0.05, 1.48, 1.32, 1.88);
-  ball(body, belly, 0, -0.18, 0.02, 1.16, 0.88, 1.46);
-  let bird = null;
-  if (!baby) {
-    box(body, red, 0, 0.68, -0.04, 1.18, 0.12, 1.05, 0.05, "felt");
-    box(body, yolk, 0, 0.72, -0.04, 1.22, 0.07, 0.34, 0.03, "felt");
-    box(body, teal, 0, 0.71, -0.34, 1.21, 0.06, 0.14, 0.02, "felt");
-    box(body, teal, 0, 0.71, 0.26, 1.21, 0.06, 0.14, 0.02, "felt");
-    bird = group(body, 0.18, 0.84, -0.1);
-    ball(bird, yolk, 0, 0.08, 0, 0.22, 0.19, 0.27);
-    ball(bird, red, 0, 0.1, 0.14, 0.07, 0.05, 0.09);
-    for (const s of [-1, 1]) ball(bird, ink, s * 0.06, 0.12, 0.09, 0.03);
+// ======================== Clay wildlife ========================
+function mane(a, col, from, to, n) {
+  for (let i = 0; i < n; i++) {
+    const u = i / n;
+    sculpt(
+      a.neck,
+      col,
+      0,
+      mix(from[0], to[0], u),
+      mix(from[1], to[1], u),
+      0.097,
+      ((to[0] - from[0]) / n) * 2.1,
+      0.155,
+      "ear",
+      10,
+    ).rotation.x = -0.48;
   }
-  const head = group(body, 0, 0.36, 0.92);
-  ball(head, slate, 0, 0.06, 0.04, 1.06, 0.98, 0.98);
-  for (const s of [-1, 1]) {
-    ball(head, ink, s * 0.29, 0.15, 0.44, 0.085, 0.1, 0.06);
-    ball(head, milk, s * 0.31, 0.18, 0.47, 0.03);
-    ball(head, earIn, s * 0.34, 0.02, 0.42, 0.12, 0.07, 0.04);
-    if (!baby) {
-      const iv = group(head, s * 0.24, -0.18, 0.44);
-      iv.rotation.x = 0.52;
-      iv.rotation.z = -s * 0.18;
-      cyl(iv, tusk, 0, -0.14, 0, 0.11, 0.32, 0.35);
+}
+function switchTail(a, col, len) {
+  taper(a.tail, a.coat, [
+    [0, 0, 0, 0.042],
+    [0, -len * 0.33, -0.143, 0.035],
+    [0.012, -len * 0.86, -0.195, 0.024],
+  ]);
+  sculpt(a.tail, col, 0.012, -len * 0.88, -0.197, 0.108, len * 0.38, 0.102, "petal", 12);
+}
+function fringe(p, col, w, y, z, n = 5) {
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1) - 0.5;
+    sculpt(
+      p,
+      col,
+      u * w,
+      y - u * u * w * 0.29,
+      z - 0.08 * u * u,
+      w * 0.38,
+      w * (0.38 + 0.075 * cos(i * 4)),
+      w * 0.32,
+      "pear",
+      10,
+    ).rotation.z = 0.34 + u;
+  }
+}
+function woolly(a) {
+  for (let j = 0; j < 3; j++)
+    for (let i = 0; i < 12; i++) {
+      const u = (TAU * (i + j * 0.5)) / 12,
+        r = j === 1 ? 0.424 : 0.373;
+      sculpt(
+        a.body,
+        a.coat,
+        sin(u) * a.w * r,
+        (j - 1) * a.h * 0.237 + 0.024 * sin(u * 3),
+        cos(u) * a.d * r,
+        a.w * 0.31,
+        a.h * 0.38,
+        a.w * 0.38,
+        "cheek",
+        10,
+      ).rotation.z = 0.4 * sin(u);
     }
-  }
-  const ears = [-1, 1].map((s) => {
-    const e = group(head, s * 0.46, 0.08, -0.05);
-    ball(e, slate, s * 0.36, -0.02, -0.04, 0.72, 0.92, 0.18);
-    ball(e, earIn, s * 0.34, -0.04, 0.03, 0.5, 0.68, 0.1);
-    return [e, s];
+  fringe(a.face, a.coat, 0.78, 0.393, 0.214);
+}
+function fountain(a, bubbles) {
+  const drops = Array.from({ length: bubbles ? 5 : 8 }, (_, i) => {
+    const drop = group(a.head);
+    ball(drop, i % 3 ? 0x94dbe9 : milk, 0, 0, 0, 0.092);
+    drop.scale.setScalar(0);
+    return drop;
   });
-  const trunk = [];
-  let tp = group(head, 0, -0.1, 0.48);
-  for (let i = 0; i < 4; i++) {
-    const seg = group(tp, 0, i ? -0.24 : 0, i ? 0.04 : 0);
-    const r = 0.28 - i * 0.045;
-    ball(seg, slate, 0, -0.12, 0.03, r, 0.31, r);
-    trunk.push(seg);
-    tp = seg;
-  }
-  const tail = group(body, 0, 0.02, -0.92);
-  rod(tail, slate, [0, 0, 0], [0, -0.45, -0.18], 0.07);
-  ball(tail, ink, 0, -0.48, -0.2, 0.14, 0.16, 0.14);
-  const legs = [[-0.42, 0.5, 1], [0.42, 0.5, -1], [-0.42, -0.52, -1], [0.42, -0.52, 1]].map(([lx, lz, ph]) => {
-    const lg = group(o, lx, 0.62, lz);
-    cyl(lg, slate, 0, -0.26, 0, 0.36, 0.64, 0.9);
-    for (let k = -1; k <= 1; k++) ball(lg, tusk, k * 0.09, -0.55, 0.15, 0.075);
-    return [lg, ph, lz > 0];
-  });
-  const drops = [];
-  for (let i = 0; i < 8; i++) {
-    const sp = ball(o, i % 2 ? 0x9ce2f0 : cream, 0, 1.5, 1.5, 1);
-    sp.visible = false;
-    drops.push(sp);
-  }
-  portrait = false;
-  shade(o, 0, 0, 2.6, 3.1, 0.03);
-  if (baby) o.scale.setScalar(0.56);
-  o.happyUntil = 0;
-  o.massageUntil = 0;
-  o.sprayStart = -99;
-  o.tick = (t, blend, rain, night, dt = 0.016) => {
-    const massaging = t < o.massageUntil;
-    const happy = t < o.happyUntil || massaging;
-    const sleep = night && !happy && blend < 0.1;
-    const targetBodyY = sleep ? 0.84 + 0.025 * sin(t * 1.4) : 1.12 + (massaging ? 0.07 * abs(sin(t * 6.5)) : 0.025 * sin(t * 2.0));
-    body.position.y += (targetBodyY - body.position.y) * min(1, dt * 6);
-    const targetHeadX = sleep ? 0.22 : happy ? -0.15 + 0.08 * sin(t * 5) : 0.04 * sin(t * 1.4);
-    head.rotation.x += (targetHeadX - head.rotation.x) * min(1, dt * 5);
-    head.rotation.y = sleep ? 0 : 0.16 * sin(t * 0.75);
-    if (bird) bird.position.y = 0.84 + (happy ? 0.09 * abs(sin(t * 7)) : 0.02 * sin(t * 2.8));
-    for (const [e, s] of ears) {
-      const flap = happy ? 0.38 * sin(t * 6.5) : sleep ? 0.04 * sin(t * 1.2) : 0.14 * sin(t * 1.8);
-      e.rotation.y = s * (-0.28 + flap);
-    }
-    for (let i = 0; i < trunk.length; i++) {
-      const tx = happy ? -0.32 - 0.16 * sin(t * 6 + i * 0.5)
-        : rain ? -0.14 + 0.14 * sin(t * 4 + i * 0.4)
-        : sleep ? 0.22 + 0.05 * sin(t * 1.4 + i)
-        : 0.08 + 0.1 * sin(t * 1.6 + i * 0.6);
-      trunk[i].rotation.x += (tx - trunk[i].rotation.x) * min(1, dt * 6);
-    }
-    tail.rotation.z = 0.22 * sin(t * (happy ? 5.5 : 2.2));
-    for (const [lg, ph, frontLeg] of legs) {
-      if (sleep) { lg.rotation.x += ((frontLeg ? -0.55 : 0.55) - lg.rotation.x) * min(1, dt * 5); lg.position.y = 0.44; }
-      else if (massaging && frontLeg) {
-        const lift = max(0, sin(t * 6.5 + (ph > 0 ? 0 : P)));
-        lg.rotation.x = -0.65 * lift;
-        lg.position.y = 0.62 + 0.2 * lift;
-      } else {
-        lg.rotation.x = blend * 0.32 * sin(t * 3.8 + ph);
-        lg.position.y = 0.62;
-      }
-    }
-    const age = t - o.sprayStart, spraying = age >= 0 && age < 2.2;
+  return () => {
+    const age = elapsed - (bubbles ? a.o.bubbleStart : a.o.sprayStart);
     for (let i = 0; i < drops.length; i++) {
-      const d = drops[i];
-      if (!spraying) { d.visible = false; continue; }
-      const p = (age * 1.15 + i * 0.12) % 1;
-      d.visible = true;
-      d.position.set((i - 3.5) * 0.18 * p, 1.55 + p * 0.95 - p * p * 1.15, 1.45 + p * 0.95);
-      d.scale.setScalar(0.11 * max(0.25, 1.1 - p * 0.8));
+      const u = (age * 0.91 + i * 0.139) % 1,
+        d = drops[i];
+      d.scale.setScalar(age >= 0 && age < 2.25 ? sin(P * u) : 0);
+      d.position.set(
+        (i - drops.length * 0.5) * u * 0.157,
+        bubbles ? u * 0.66 : u * 1.75 - u * u * 1.43 - 0.31,
+        (bubbles ? 0.24 : 1.26) + u * 0.67,
+      );
     }
   };
-  return o;
 }
-
-function buildGiraffe(parent) {
-  portrait = true;
-  const o = group(parent);
-  const gold = 0xf2c66d, spot = 0x9e582c;
-  const body = group(o, 0, 1.9, 0);
-  ball(body, gold, 0, 0, 0, 0.88, 0.78, 1.48);
-  for (const [sx, sy, sz] of [[-0.38, 0.12, -0.25], [0.38, 0.08, 0.15], [-0.36, -0.05, 0.3], [0.34, 0.18, -0.35], [0, 0.36, 0.1]])
-    ball(body, spot, sx, sy, sz, 0.2, 0.15, 0.24);
-  const neck = group(body, 0, 0.28, 0.6);
-  cyl(neck, gold, 0, 1.12, 0.18, 0.28, 2.3, 0.78);
-  for (let i = 0; i < 5; i++) ball(neck, spot, (i % 2 ? 1 : -1) * 0.12, 0.35 + i * 0.42, 0.2 + i * 0.02, 0.13, 0.15, 0.12);
-  const head = group(neck, 0, 2.28, 0.28);
-  ball(head, gold, 0, 0.04, 0.16, 0.4, 0.36, 0.64);
-  ball(head, spot, 0, 0.02, 0.48, 0.16, 0.13, 0.12);
+function buildElephant(parent, baby = false) {
+  const blue = baby ? 0x91b1bf : 0x7998ad;
+  const a = faunaRig(parent, "elephant", blue, 1.087, 1.47, 1.42, 2.06, 1.47, 0.875, 1.14, 1.06, 1.035);
+  animalFace(a, blue, 0.098, 0.275);
+  animalEars(a, blue, 0xe2ad9e, 0.735, 0.984, 1.88, 0.356, 0.164, "petal");
   for (const s of [-1, 1]) {
-    ball(head, ink, s * 0.18, 0.11, 0.25, 0.055);
-    rod(head, spot, [s * 0.09, 0.18, 0.02], [s * 0.11, 0.44, 0], 0.036);
-    ball(head, spot, s * 0.11, 0.46, 0, 0.085);
-    ball(head, gold, s * 0.25, 0.12, -0.04, 0.18, 0.09, 0.09);
+    sculpt(a.face, 0xe4aa96, s * 0.32, -0.057, 0.362, 0.128, 0.058, 0.049);
+    if (!baby)
+      taper(
+        a.head,
+        milk,
+        [
+          [s * 0.222, -0.119, 0.392, 0.078],
+          [s * 0.264, -0.295, 0.557, 0.059],
+          [s * 0.276, -0.305, 0.769, 0.002],
+        ],
+        11,
+      );
   }
-  for (const [lx, lz] of [[-0.26, 0.48], [0.26, 0.48], [-0.26, -0.48], [0.26, -0.48]]) {
-    cyl(o, gold, lx, 0.96, lz, 0.15, 1.92, 0.85);
-    cyl(o, spot, lx, 0.08, lz, 0.16, 0.16);
+  const nose = group(a.head, 0, 0, 0.413);
+  taper(
+    nose,
+    blue,
+    [
+      [0, 0.149, -0.064, 0.151],
+      [0, -0.035, 0.066, 0.159],
+      [0, -0.43, 0.146, 0.117],
+      [0, -0.843, 0.253, 0.09],
+      [0, -0.943, 0.462, 0.084],
+      [0, -0.865, 0.605, 0.103],
+    ],
+    16,
+    32,
+  );
+  for (const s of [-1, 1]) ball(nose, ink, 0.039 * s, -0.852, 0.621, 0.049, 0.032, 0.051);
+  for (let i = 0; i < 3; i++) {
+    const y = -0.137 - i * 0.098;
+    taper(
+      nose,
+      0x648799,
+      [
+        [-0.08, y, 0.206 + i * 0.011, 0.003],
+        [0, y - 0.02, 0.235 + i * 0.01, 0.01],
+        [0.08, y, 0.206 + i * 0.011, 0.003],
+      ],
+      6,
+    );
   }
-  portrait = false;
-  shade(o, 0, 0, 1.5, 2.2, 0.02);
-  o.happyUntil = 0;
-  o.tick = (t, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    const tn = happy ? 0.38 + 0.07 * sin(t * 4.5) : 0.06 + 0.06 * sin(t * 0.9);
-    neck.rotation.x += (tn - neck.rotation.x) * min(1, dt * 4);
-    head.rotation.y = happy ? 0.2 * sin(t * 3.5) : 0.24 * sin(t * 0.65);
-    head.rotation.x += ((happy ? -0.22 : 0.05 * sin(t * 1.2)) - head.rotation.x) * min(1, dt * 4);
-  };
-  return o;
-}
-
-function buildPig(parent, baby = false, scarfCol = teal) {
-  portrait = true;
-  const o = group(parent);
-  const pink = baby ? 0xf9c3bd : 0xf5b3ad, snoutCol = 0xe88682, hoof = 0x76504a;
-  const body = group(o, 0, 0.34, 0);
-  ball(body, pink, 0, 0.04, 0, 0.56, 0.5, 0.78);
   if (!baby) {
-    ring(body, scarfCol, 0, 0.06, 0.28, 0.23, 0.055, false);
-    box(body, scarfCol, 0, -0.07, 0.34, 0.16, 0.16, 0.08, 0.03, "felt");
+    for (let j = -2; j <= 2; j++)
+      taper(a.body, [teal, red, yolk, red, teal][j + 2], [
+        [-0.62, 0.384, j * 0.148, 0.083],
+        [-0.389, 0.59, j * 0.148, 0.085],
+        [0, 0.676, j * 0.148, 0.09],
+        [0.389, 0.59, j * 0.148, 0.085],
+        [0.62, 0.384, j * 0.148, 0.083],
+      ]);
+    sculpt(a.body, yolk, 0.124, 0.836, 0, 0.212, 0.222, 0.264, "pear");
+    sculpt(a.body, red, 0.124, 0.852, 0.134, 0.076, 0.053, 0.084);
+    for (const s of [-1, 1]) ball(a.body, furInk, 0.124 + s * 0.061, 0.874, 0.076, 0.03);
   }
-  const head = group(body, 0, 0.16, 0.36);
-  ball(head, pink, 0, 0.02, 0.04, 0.5, 0.45, 0.46);
-  cyl(head, snoutCol, 0, -0.02, 0.27, 0.21, 0.11, 1, "clay", 12).rotation.x = P / 2;
-  for (const s of [-1, 1]) {
-    ball(head, hoof, s * 0.045, -0.02, 0.325, 0.032, 0.042, 0.02);
-    ball(head, ink, s * 0.13, 0.09, 0.23, 0.042, 0.05, 0.03);
-    ball(head, snoutCol, s * 0.17, 0.01, 0.21, 0.065, 0.04, 0.02);
-    const ear = group(head, s * 0.16, 0.22, 0.02);
-    ear.rotation.z = -s * 0.45;
-    ear.rotation.x = 0.25;
-    box(ear, pink, 0, 0.06, 0, 0.14, 0.16, 0.06, 0.03);
-  }
-  const leafHat = group(head, 0, 0.25, 0.02);
-  cyl(leafHat, 0x5ca163, 0, 0.02, 0, 0.44, 0.04, 0.75, "canopy", 12);
-  rod(leafHat, 0x457d4b, [0, 0.02, 0], [0.05, 0.12, -0.04], 0.022);
-  leafHat.visible = false;
-  const tail = group(body, 0, 0.08, -0.39);
-  ring(tail, snoutCol, 0, 0.02, -0.04, 0.075, 0.026, false);
-  const legs = [[-0.16, 0.2, 1], [0.16, 0.2, -1], [-0.16, -0.2, -1], [0.16, -0.2, 1]].map(([lx, lz, ph]) => {
-    const lg = group(o, lx, 0.2, lz);
-    cyl(lg, pink, 0, -0.07, 0, 0.11, 0.18);
-    cyl(lg, hoof, 0, -0.17, 0, 0.1, 0.06);
-    return [lg, ph];
-  });
-  portrait = false;
-  shade(o, 0, 0, 0.9, 1.15, 0.02);
-  if (baby) o.scale.setScalar(0.58);
-  o.happyUntil = 0;
-  o.followUntil = 0;
-  o.tick = (t, blend, rain, sleep, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    leafHat.visible = !!rain;
-    const by = sleep ? 0.24 + 0.014 * sin(t * 2)
-      : 0.34 + (happy ? 0.11 * abs(sin(t * 9.5)) : blend * 0.03 * abs(sin(t * 9)) + (1 - blend) * 0.014 * sin(t * 2.8));
-    body.position.y += (by - body.position.y) * min(1, dt * 8);
-    const hx = sleep ? 0.26 : happy ? -0.16 + 0.12 * sin(t * 8) : blend * 0.06 + (1 - blend) * 0.12 * sin(t * 2.0);
-    head.rotation.x += (hx - head.rotation.x) * min(1, dt * 6);
-    head.rotation.z = happy ? 0.14 * sin(t * 7.5) : 0.04 * sin(t * 1.8);
-    tail.rotation.z = sin(t * (happy ? 13 : 5.5)) * 0.5;
-    for (const [lg, ph] of legs) {
-      const targetLeg = sleep ? -0.58 : max(blend, happy ? 0.8 : 0) * 0.48 * sin(t * 10.5 + ph);
-      lg.rotation.x += (targetLeg - lg.rotation.x) * min(1, dt * 10);
+  paws(a, 0.203, blue, true);
+  for (const { l, hip } of a.legs)
+    for (let i = -1; i <= 1; i++)
+      sculpt(l, 0xcdd8d6, i * 0.093, -hip + 0.075, 0.224 - 0.028 * abs(i), 0.097, 0.113, 0.076, "pad", 9);
+  switchTail(a, ink, 0.69);
+  const spray = fountain(a, false);
+  a.rate = 3.85;
+  a.bow = 0.035;
+  a.animate = (t, joy, eat, pet, groom, rain) => {
+    const press = elapsed < a.o.massageUntil;
+    nose.rotation.x = -joy * (press ? 0.258 : 0.506 - 0.216 * pet) - 0.07 * rain + 0.071 * sin(t * (press ? 6.5 : 2));
+    nose.rotation.z = 0.107 * sin(t * 2) + 0.16 * joy * sin(t * 4);
+    a.head.rotation.x -= 0.26 * eat;
+    if (press) {
+      a.head.rotation.x += 0.083;
+      nose.rotation.z = 0.251 * sin(t * 4.9);
     }
+    if (press)
+      for (const { l, ph, end } of a.legs)
+        if (end > 0) {
+          const lift = max(0, ph * sin(t * 6.5));
+          l.rotation.x = -0.54 * lift;
+          l.position.y += 0.13 * lift;
+        }
+    spray();
   };
-  return o;
+  return finishFauna(a, baby ? 0.56 : 1, baby);
 }
-
+function buildGiraffe(parent) {
+  const gold = 0xf2bd5f,
+    brown = 0x99502a;
+  const a = faunaRig(parent, "giraffe", gold, 1.86, 0.897, 0.955, 1.63, 4.49, 0.942, 0.514, 0.491, 0.655, false, 52);
+  const spots = (x, y, z) =>
+    cos(17 * z + 2 * sin(y * 5)) + sin(y * 19 + x * 6) + cos(17 * x + y * 3) > 0.48 ? brown : null;
+  a.torso.paint = spots;
+  taper(
+    a.neck,
+    gold,
+    [
+      [0, -0.14, -0.111, 0.296],
+      [0, 0.446, 0.04, 0.226],
+      [0, 1.465, 0.176, 0.166],
+      [0, 2.236, 0.245, 0.145],
+      [0, 2.62, 0.388, 0.174],
+    ],
+    20,
+    68,
+  ).paint = spots;
+  mane(a, brown, [0.37, -0.16], [2.58, 0.171], 17);
+  animalFace(a, gold, 0.144, 0.27);
+  animalEars(a, gold, 0xdb8d61, 0.39, 0.617, 1.19);
+  const lip = muzzle(a, 0xfdd99c, brown, 0.74, 0.594);
+  for (const s of [-1, 1]) {
+    ball(lip, brown, s * 0.16, 0.082, 0.24, 0.068);
+    taper(a.head, brown, [
+      [s * 0.103, 0.144, -0.061, 0.054],
+      [s * 0.127, 0.294, -0.08, 0.033],
+      [s * 0.135, 0.398, -0.096, 0.045],
+    ]);
+    sculpt(a.head, bark, s * 0.135, 0.405, -0.096, 0.115, 0.105, 0.11);
+  }
+  paws(a, 0.093, bark, true, gold, 0.254, 0.28);
+  switchTail(a, brown, 0.796);
+  a.height = 5;
+  a.bow = 0.177;
+  a.animate = (t, joy, eat) => {
+    a.neck.rotation.x += 0.046 * sin(t * 0.85);
+    a.head.rotation.x -= 0.16 * eat;
+  };
+  return finishFauna(a);
+}
+function buildPig(parent, baby = false, scarfCol = teal) {
+  const pink = baby ? 0xfbc4bc : 0xf6afa8;
+  const a = faunaRig(parent, "pig", pink, 0.356, 0.597, 0.556, 0.836, 0.492, 0.351, 0.55, 0.502, 0.511);
+  animalFace(a);
+  animalEars(a, pink, 0xdd7977, 0.354, 0.438, 0.58);
+  const snout = (a.jaw = group(a.face, 0, -0.135, 0.489));
+  sculpt(snout, 0xe88283, 0, 0, 0.04, 0.492, 0.211, 0.324, "pad").rotation.x = P / 2;
+  for (const s of [-1, 1]) {
+    sculpt(snout, 0x92484c, s * 0.105, 0, 0.146, 0.068, 0.136, 0.027);
+    sculpt(a.face, 0xf28383, s * 0.34, -0.089, 0.356, 0.16, 0.088, 0.068);
+  }
+  if (!baby) {
+    ring(a.body, scarfCol, 0, 0.031, 0.244, 0.249, 0.044).rotation.x = -0.28;
+    sculpt(a.body, scarfCol, 0.204, -0.069, 0.315, 0.157, 0.245, 0.085, "ear").rotation.z = -2.55;
+  }
+  const hat = group(a.head, 0, 0.235, 0);
+  sculpt(hat, 0x7eb34b, 0, 0.008, 0, 0.426, 0.071, 0.34, "petal").rotation.z = -0.095;
+  taper(hat, green, [
+    [0, 0, 0, 0.022],
+    [0.023, 0.081, 0, 0.015],
+    [0.071, 0.115, 0, 0.006],
+  ]);
+  taper(a.tail, 0xe57b77, [
+    [0, 0, 0, 0.026],
+    [0.044, 0.045, -0.105, 0.023],
+    [0.022, 0.12, -0.133, 0.02],
+    [-0.054, 0.09, -0.141, 0.018],
+    [-0.015, 0.039, -0.142, 0.014],
+    [0.013, 0.074, -0.146, 0.006],
+  ]);
+  paws(a, 0.064, 0x7e4c48, true);
+  a.o.followUntil = 0;
+  a.rate = 10;
+  a.animate = (t, joy, eat, pet, groom, rain) => {
+    hat.scale.setScalar(rain ? 1 : 0);
+    a.tail.rotation.z += 0.446 * sin(t * 9);
+  };
+  return finishFauna(a, baby ? 0.58 : 1, baby + "/" + scarfCol);
+}
 function buildAlpaca(parent, wool = 0xfff5e2, scale = 1) {
-  portrait = true;
-  const o = group(parent);
-  const face = 0xf2d9c2;
-  const body = group(o, 0, 0.78, 0);
-  ball(body, wool, 0, 0.02, 0, 0.66, 0.58, 0.96);
-  ball(body, wool, 0, 0.22, -0.2, 0.52, 0.35, 0.65);
-  const neck = group(body, 0, 0.24, 0.36);
-  cyl(neck, wool, 0, 0.32, 0, 0.26, 0.68);
-  const head = group(neck, 0, 0.64, 0.06);
-  ball(head, wool, 0, 0.08, -0.02, 0.36, 0.34, 0.36);
-  ball(head, face, 0, -0.02, 0.16, 0.22, 0.2, 0.24);
-  for (const s of [-1, 1]) {
-    ball(head, ink, s * 0.11, 0.04, 0.22, 0.038);
-    ball(head, wool, s * 0.11, 0.25, -0.02, 0.08, 0.2, 0.08);
-  }
-  const bubbles = [0, 1, 2, 3].map(() => {
-    const b = ball(o, 0xb8eef7, 0, 1.3, 0.6, 1);
-    b.visible = false;
-    return b;
-  });
-  const legs = [[-0.18, 0.28, 1], [0.18, 0.28, -1], [-0.18, -0.28, -1], [0.18, -0.28, 1]].map(([lx, lz, ph]) => {
-    const lg = group(o, lx, 0.68, lz);
-    cyl(lg, wool, 0, -0.34, 0, 0.13, 0.72);
-    return [lg, ph];
-  });
-  portrait = false;
-  shade(o, 0, 0, 1.0, 1.3, 0.02);
-  o.scale.setScalar(scale);
-  o.happyUntil = 0;
-  o.bubbleStart = -99;
-  o.tick = (t, blend = 0) => {
-    const happy = t < o.happyUntil;
-    body.position.y = 0.78 + (happy ? 0.18 * abs(sin(t * 8)) : blend * 0.025 * abs(sin(t * 5.2)));
-    neck.rotation.z = happy ? 0.1 * sin(t * 6) : 0.035 * sin(t * 1.4);
-    head.rotation.y = 0.2 * sin(t * 0.85);
-    for (const [lg, ph] of legs) lg.rotation.x = blend * 0.34 * sin(t * 5.2 + ph);
-    const age = t - o.bubbleStart;
-    for (let i = 0; i < bubbles.length; i++) {
-      const b = bubbles[i];
-      if (age < 0 || age > 2.0) { b.visible = false; continue; }
-      const p = (age * 1.1 + i * 0.18) % 1;
-      b.visible = true;
-      b.position.set((i - 1.5) * 0.12 * p, 1.45 + p * 0.5, 0.65 + p * 0.85);
-      b.scale.setScalar(0.08 + 0.05 * sin(p * P));
-    }
+  const a = faunaRig(parent, "alpaca", wool, 0.76, 0.691, 0.689, 1.029, 1.637, 0.474, 0.433, 0.451, 0.449);
+  taper(
+    a.neck,
+    wool,
+    [
+      [0, -0.115, -0.06, 0.242],
+      [0, 0.244, 0.071, 0.206],
+      [0, 0.586, 0.093, 0.154],
+      [0, 0.877, 0.19, 0.171],
+    ],
+    14,
+  );
+  animalFace(a, wool);
+  animalEars(a, wool, 0xe4aa8b, 0.248, 0.654, 0.139);
+  muzzle(a, 0xf1d2ad, bark, 0.62, 0.454);
+  woolly(a);
+  paws(a, 0.079, bark, true);
+  sculpt(a.tail, wool, 0, 0.042, -0.073, 0.167, 0.256, 0.18, "pear").rotation.x = -0.64;
+  const bubble = fountain(a, true);
+  a.animate = (t, joy, eat, pet, groom) => {
+    a.neck.rotation.z = 0.116 * joy * sin(t * 5) + 0.036 * sin(t * 1.48);
+    a.body.position.y += 0.12 * (joy - groom) * abs(sin(t * 7));
+    bubble();
   };
-  return o;
+  return finishFauna(a, scale);
 }
-
 function buildRabbit(parent, col = 0xfff8ef) {
-  portrait = true;
-  const o = group(parent);
-  ball(o, col, 0, 0.18, 0, 0.28, 0.26, 0.36);
-  ball(o, col, 0, 0.32, 0.16, 0.24, 0.23, 0.24);
-  ball(o, milk, 0, 0.18, -0.2, 0.11);
-  ball(o, rose, 0, 0.31, 0.28, 0.04);
-  for (const s of [-1, 1]) {
-    ball(o, ink, s * 0.08, 0.35, 0.24, 0.028);
-    const ear = group(o, s * 0.09, 0.42, 0.12);
-    ear.rotation.z = s * 0.45;
-    ball(ear, col, 0, -0.06, 0, 0.07, 0.22, 0.06);
-  }
-  portrait = false;
-  return o;
-}
-
-function buildCapybara(parent, scale = 1, fruitCol = yolk) {
-  portrait = true;
-  const o = group(parent);
-  const fur = 0x8e6447, dark = 0x5c3f2c;
-  ball(o, fur, 0, 0.25, 0, 0.58, 0.48, 0.92);
-  const head = group(o, 0, 0.44, 0.42);
-  box(head, fur, 0, 0, 0.08, 0.34, 0.32, 0.48, 0.12);
-  ball(head, dark, 0, -0.02, 0.31, 0.14, 0.09, 0.08);
-  for (const s of [-1, 1]) {
-    box(head, ink, s * 0.16, 0.06, 0.09, 0.02, 0.03, 0.11, 0.01);
-    ball(head, dark, s * 0.14, 0.18, -0.08, 0.09, 0.08, 0.06);
-  }
-  const yuzu = group(head, 0, 0.23, 0.04);
-  ball(yuzu, fruitCol, 0, 0.06, 0, 0.19, 0.17, 0.19);
-  ball(yuzu, leaf, 0.06, 0.16, 0, 0.09, 0.04, 0.06);
-  o.scale.setScalar(scale);
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t) => {
-    const happy = t < o.happyUntil;
-    head.rotation.x = happy ? -0.14 + 0.1 * sin(t * 6) : 0.04 * sin(t * 1.2);
-    yuzu.rotation.y = t * (happy ? 2.2 : 0.35);
+  const a = faunaRig(parent, "rabbit", col, 0.186, 0.332, 0.331, 0.418, 0.337, 0.155, 0.325, 0.305, 0.295);
+  animalFace(a, col, 0.158);
+  animalEars(a, col, 0xf5ac9a, 0.328, 0.996, 2.784, 0.388, 0.256, "petal");
+  muzzle(a, milk, 0xd97472);
+  paws(a, 0.047, milk);
+  for (const s of [-1, 1]) sculpt(a.body, col, s * 0.119, -0.045, -0.09, 0.155, 0.216, 0.206, "pear").rotation.x = 0.39;
+  sculpt(a.tail, milk, 0, 0.028, -0.045, 0.155, 0.163, 0.155, "petal");
+  a.animate = (t, joy) => {
+    for (const { e, s } of a.ears) e.rotation.z += s * joy * 1.94;
   };
-  return o;
+  return finishFauna(a);
 }
-
-function buildOtter(parent) {
-  portrait = true;
-  const o = group(parent);
-  const fur = 0x7c5a44, chest = 0xdcc3a1;
-  const body = group(o, 0, 0.18, 0);
-  ball(body, fur, 0, 0, 0, 0.34, 0.26, 0.72);
-  ball(body, chest, 0, 0.07, 0.06, 0.24, 0.16, 0.44);
-  ball(body, fur, 0, 0.1, 0.42, 0.26, 0.24, 0.26);
-  ball(body, chest, 0, 0.08, 0.52, 0.14, 0.1, 0.08);
-  ball(body, ink, 0, 0.11, 0.57, 0.045);
-  for (const s of [-1, 1]) {
-    ball(body, ink, s * 0.08, 0.16, 0.52, 0.03);
-    ball(body, fur, s * 0.11, 0.21, 0.38, 0.07);
-  }
-  const shell = ball(body, cream, 0, 0.21, 0.12, 0.14, 0.06, 0.16);
-  const paws = [-1, 1].map((s) => ball(body, fur, s * 0.12, 0.18, 0.16, 0.08, 0.08, 0.11));
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t) => {
-    const happy = t < o.happyUntil;
-    body.rotation.z = happy ? sin(t * 3) * 0.12 : sin(t * 1.6) * 0.06;
-    const tap = happy ? abs(sin(t * 11)) * 0.08 : abs(sin(t * 3.5)) * 0.025;
-    paws[0].position.y = 0.18 + tap;
-    paws[1].position.y = 0.18 + (happy ? 0.08 - tap : tap);
-    shell.position.y = 0.21 + tap * 0.5;
-  };
-  return o;
-}
-
-function buildFlamingo(parent) {
-  portrait = true;
-  const o = group(parent);
-  const pink = 0xf48498, deep = 0xe35d78;
-  cyl(o, deep, 0, 0.46, 0, 0.04, 0.92);
-  const leg2 = cyl(o, deep, 0.09, 0.58, 0.04, 0.035, 0.44);
-  leg2.rotation.x = 0.7;
-  const body = group(o, 0, 0.96, 0);
-  ball(body, pink, 0, 0, 0, 0.38, 0.32, 0.56);
-  const wings = [-1, 1].map((s) => {
-    const w = group(body, s * 0.19, 0.04, -0.02);
-    ball(w, deep, s * 0.04, 0, 0, 0.1, 0.24, 0.44);
-    return [w, s];
-  });
-  const neck = group(body, 0, 0.12, 0.24);
-  cyl(neck, pink, 0, 0.34, 0.04, 0.075, 0.68);
-  ball(neck, pink, 0, 0.68, 0.08, 0.16, 0.15, 0.18);
-  box(neck, ink, 0, 0.64, 0.21, 0.06, 0.07, 0.14, 0.02);
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t, ph = 0) => {
-    const happy = t < o.happyUntil;
-    neck.rotation.x = happy ? 0.25 * sin(t * 5 + ph) : 0.12 * sin(t * 1.4 + ph);
-    for (const [w, s] of wings) w.rotation.z = happy ? s * (0.65 + 0.35 * sin(t * 8 + ph)) : 0;
-    body.position.y = 0.96 + (happy ? 0.05 * abs(sin(t * 6 + ph)) : 0.015 * sin(t * 1.6 + ph));
-  };
-  return o;
-}
-
-function buildPlatypus(parent) {
-  portrait = true;
-  const o = group(parent);
-  const fur = 0x6b4c3b, bill = 0x4b535c;
-  const body = group(o, 0, 0.14, 0);
-  ball(body, fur, 0, 0, 0, 0.34, 0.2, 0.58);
-  box(body, bill, 0, -0.01, 0.38, 0.2, 0.055, 0.28, 0.02);
-  box(body, fur, 0, -0.01, -0.4, 0.18, 0.055, 0.36, 0.02);
-  for (const s of [-1, 1]) ball(body, ink, s * 0.1, 0.06, 0.2, 0.028);
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t) => {
-    const happy = t < o.happyUntil;
-    body.rotation.z = happy ? P * 0.95 + 0.15 * sin(t * 7) : 0.08 * sin(t * 2.8);
-    body.position.y = 0.14 + 0.02 * sin(t * 3.5);
-  };
-  return o;
-}
-
-function buildPenguin(parent, baby = false) {
-  portrait = true;
-  const o = group(parent);
-  const s = baby ? 0.65 : 1;
-  const coat = baby ? 0x8d959e : 0x24313f, belly = 0xfffaf2;
-  const body = group(o, 0, 0.38 * s, 0);
-  ball(body, coat, 0, 0, 0, 0.42 * s, 0.66 * s, 0.38 * s);
-  ball(body, belly, 0, -0.03 * s, 0.09 * s, 0.32 * s, 0.52 * s, 0.24 * s);
-  ball(body, coat, 0, 0.36 * s, 0.02 * s, 0.32 * s, 0.3 * s, 0.3 * s);
-  box(body, yolk, 0, 0.34 * s, 0.2 * s, 0.09 * s, 0.06 * s, 0.14 * s, 0.02);
-  for (const side of [-1, 1]) {
-    ball(body, ink, side * 0.09 * s, 0.4 * s, 0.14 * s, 0.03 * s);
-    if (!baby) box(body, yolk, side * 0.11, 0.46, 0.11, 0.1, 0.03, 0.03, 0.01);
-  }
-  const wings = [-1, 1].map((side) => {
-    const w = group(body, side * 0.22 * s, 0.08 * s, 0);
-    box(w, coat, side * 0.03 * s, -0.1 * s, 0, 0.07 * s, 0.32 * s, 0.14 * s, 0.03);
-    return [w, side];
-  });
-  for (const side of [-1, 1]) box(o, yolk, side * 0.11 * s, 0.04 * s, 0.06 * s, 0.13 * s, 0.05 * s, 0.18 * s, 0.02);
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t, ph = 0) => {
-    const happy = t < o.happyUntil;
-    body.rotation.z = sin(t * (happy ? 10 : 3.2) + ph) * (happy ? 0.2 : 0.09);
-    for (const [w, side] of wings) w.rotation.z = side * (happy ? 0.72 + 0.32 * sin(t * 11 + ph) : 0.18);
-  };
-  return o;
-}
-
-function buildPanda(parent, scale = 1) {
-  portrait = true;
-  const o = group(parent);
-  const w = 0xfffaf2, b = 0x24292e;
-  const body = group(o, 0, 0.56, 0);
-  ball(body, w, 0, 0, 0, 0.86, 0.88, 0.82);
-  box(body, b, 0, 0.24, 0, 0.9, 0.22, 0.78, 0.09);
-  const head = group(body, 0, 0.58, 0.14);
-  ball(head, w, 0, 0, 0, 0.66, 0.6, 0.6);
-  for (const s of [-1, 1]) {
-    ball(head, b, s * 0.26, 0.28, -0.02, 0.2, 0.2, 0.14);
-    ball(head, b, s * 0.16, 0.04, 0.26, 0.16, 0.13, 0.08);
-    ball(head, milk, s * 0.16, 0.06, 0.3, 0.036);
-    ball(body, b, s * 0.36, -0.34, 0.28, 0.26, 0.22, 0.34);
-    ball(body, b, s * 0.38, 0.12, 0.26, 0.22, 0.24, 0.34);
-  }
-  ball(head, b, 0, -0.06, 0.32, 0.09, 0.06, 0.06);
-  const bamboo = cyl(body, 0x67a855, 0.12, 0.05, 0.44, 0.075, 0.75);
-  bamboo.rotation.z = 0.35;
-  portrait = false;
-  shade(o, 0, 0, 1.35, 1.35, 0.02);
-  o.scale.setScalar(scale);
-  o.happyUntil = 0;
-  o.tick = (t) => {
-    const happy = t < o.happyUntil;
-    body.rotation.z = happy ? sin(t * 6.5) * 0.38 : sin(t * 1.3) * 0.055;
-    head.rotation.x = happy ? -0.1 + 0.1 * sin(t * 8) : 0.05 * sin(t * 2.2);
-    bamboo.rotation.z = 0.35 + 0.1 * sin(t * (happy ? 9 : 2.8));
-  };
-  return o;
-}
-
-function buildRedPanda(parent) {
-  portrait = true;
-  const o = group(parent);
-  const rustFur = 0xc65a33, dark = 0x3b261d, creamCol = 0xfff3de;
-  const body = group(o, 0, 0.28, 0);
-  ball(body, rustFur, 0, 0, 0, 0.34, 0.3, 0.56);
-  ball(body, rustFur, 0, 0.14, 0.3, 0.32, 0.28, 0.3);
-  ball(body, creamCol, 0, 0.09, 0.42, 0.18, 0.13, 0.12);
-  ball(body, dark, 0, 0.11, 0.48, 0.05);
-  for (const s of [-1, 1]) {
-    ball(body, ink, s * 0.09, 0.18, 0.42, 0.032);
-    ball(body, creamCol, s * 0.13, 0.28, 0.26, 0.11, 0.12, 0.06);
-    cyl(body, dark, s * 0.11, -0.18, 0.16, 0.08, 0.2);
-    cyl(body, dark, s * 0.11, -0.18, -0.16, 0.08, 0.2);
-  }
-  const tail = group(body, 0, 0.02, -0.28);
-  for (let i = 0; i < 6; i++)
-    ball(tail, i % 2 ? rustFur : creamCol, 0, 0.02 * i, -0.09 * i, 0.16 - i * 0.01);
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    body.rotation.x += ((happy ? -0.65 : 0.04 * sin(t * 2)) - body.rotation.x) * min(1, dt * 6);
-    body.position.y += ((happy ? 0.44 + 0.04 * sin(t * 8) : 0.28) - body.position.y) * min(1, dt * 6);
-    tail.rotation.y = sin(t * (happy ? 8 : 2.8)) * 0.32;
-  };
-  return o;
-}
-
-function buildLemur(parent) {
-  portrait = true;
-  const o = group(parent);
-  const grey = 0x9aa0a6, w = 0xfffaf2, b = 0x25292e;
-  const body = group(o, 0, 0.34, 0);
-  ball(body, grey, 0, 0.04, 0, 0.3, 0.42, 0.28);
-  ball(body, w, 0, 0.02, 0.08, 0.22, 0.32, 0.18);
-  const head = group(body, 0, 0.32, 0.04);
-  ball(head, w, 0, 0, 0, 0.24, 0.22, 0.26);
-  ball(head, b, 0, -0.02, 0.14, 0.08, 0.06, 0.09);
-  for (const s of [-1, 1]) {
-    ball(head, b, s * 0.08, 0.04, 0.1, 0.08, 0.07, 0.04);
-    ball(head, yolk, s * 0.08, 0.04, 0.125, 0.036);
-    ball(head, w, s * 0.11, 0.11, -0.02, 0.09, 0.09, 0.05);
-  }
-  const arms = [-1, 1].map((s) => {
-    const a = group(body, s * 0.16, 0.14, 0.04);
-    cyl(a, grey, s * 0.06, -0.1, 0, 0.06, 0.24);
-    return [a, s];
-  });
-  const tail = group(body, 0, -0.08, -0.14);
-  for (let i = 0; i < 9; i++) {
-    const p = i / 8;
-    ball(tail, i % 2 ? b : w, 0, p * 0.72, -0.18 * sin(p * P * 0.85) - p * 0.1, 0.085);
-  }
-  portrait = false;
-  shade(o, 0, 0, 0.65, 0.65, 0.02);
-  o.sunUntil = 0;
-  o.tick = (t, dt = 0.016) => {
-    const sunning = t < o.sunUntil;
-    for (const [a, s] of arms) {
-      const target = s * (sunning ? 1.25 : 0.22 + 0.07 * sin(t * 1.8));
-      a.rotation.z += (target - a.rotation.z) * min(1, dt * 5);
-    }
-    body.position.y = sunning ? 0.28 : 0.34 + 0.02 * sin(t * 2.2);
-    tail.rotation.z = sin(t * (sunning ? 1.8 : 3.5)) * 0.2;
-    head.rotation.x += ((sunning ? -0.24 : 0.05 * sin(t * 1.5)) - head.rotation.x) * min(1, dt * 4);
-  };
-  return o;
-}
-
-function buildDeer(parent, scale = 1, antlers = scale > 0.92) {
-  portrait = true;
-  const o = group(parent);
-  const coat = 0xc98a55, creamCol = 0xfff2d2;
-  const body = group(o, 0, 0.8, 0);
-  ball(body, coat, 0, 0, 0, 0.48, 0.46, 0.96);
-  for (const [sx, sz] of [[-0.14, -0.15], [0.14, -0.08], [-0.12, 0.12], [0.15, 0.16], [0, -0.26], [0.02, 0.02]])
-    ball(body, creamCol, sx, 0.21, sz, 0.08, 0.04, 0.08);
-  ball(body, creamCol, 0, 0.08, -0.49, 0.13, 0.14, 0.12);
-  const neck = group(body, 0, 0.22, 0.38);
-  cyl(neck, coat, 0, 0.22, 0.05, 0.18, 0.46);
-  const head = group(neck, 0, 0.44, 0.12);
-  ball(head, coat, 0, 0, 0.08, 0.28, 0.26, 0.42);
-  ball(head, ink, 0, -0.02, 0.29, 0.06);
-  for (const s of [-1, 1]) {
-    ball(head, ink, s * 0.12, 0.04, 0.14, 0.036);
-    const ear = group(head, s * 0.14, 0.12, -0.04);
-    ear.rotation.z = -s * 0.55;
-    ball(ear, coat, 0, 0.07, 0, 0.09, 0.18, 0.06);
-    if (antlers) {
-      rod(head, bark, [s * 0.07, 0.12, -0.02], [s * 0.15, 0.34, -0.06], 0.028);
-      rod(head, bark, [s * 0.11, 0.23, -0.04], [s * 0.18, 0.28, 0.04], 0.022);
-    }
-  }
-  const legs = [[-0.15, 0.3, 1], [0.15, 0.3, -1], [-0.15, -0.3, -1], [0.15, -0.3, 1]].map(([lx, lz, ph]) => {
-    const lg = group(o, lx, 0.65, lz);
-    cyl(lg, coat, 0, -0.32, 0, 0.085, 0.65, 0.78);
-    return [lg, ph];
-  });
-  o.scale.setScalar(scale);
-  portrait = false;
-  shade(o, 0, 0, 0.9, 1.3, 0.02);
-  o.happyUntil = 0;
-  // 平滑阻尼步态与柔和头部动作：彻底杜绝鹿角颤抖
-  o.tick = (t, blend, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    const targetNeck = happy ? 0.52 + 0.14 * sin(t * 5.5) : (1 - blend) * 0.08 * sin(t * 0.9);
-    neck.rotation.x += (targetNeck - neck.rotation.x) * min(1, dt * 4.5);
-    body.position.y = 0.8 + (happy ? 0.035 * abs(sin(t * 5.5)) : blend * 0.02 * abs(sin(t * 5.0)) + (1 - blend) * 0.012 * sin(t * 1.6));
-    const targetHeadY = happy ? 0 : 0.22 * sin(t * 0.75);
-    head.rotation.y += (targetHeadY - head.rotation.y) * min(1, dt * 3.5);
-    for (const [lg, ph] of legs) {
-      lg.rotation.x = blend * 0.38 * sin(t * 5.2 + ph);
-    }
-  };
-  return o;
-}
-
-function buildKiwi(parent) {
-  portrait = true;
-  const o = group(parent);
-  const brown = 0x876348, beak = 0xe8c796;
-  const body = group(o, 0, 0.24, 0);
-  ball(body, brown, 0, 0.04, -0.04, 0.36, 0.34, 0.44);
-  ball(body, brown, 0, 0.15, 0.18, 0.22, 0.21, 0.22);
-  rod(body, beak, [0, 0.13, 0.27], [0, 0.02, 0.56], 0.028);
-  for (const s of [-1, 1]) {
-    ball(body, ink, s * 0.08, 0.19, 0.25, 0.028);
-    cyl(o, beak, s * 0.08, 0.1, 0, 0.04, 0.18);
-  }
-  portrait = false;
-  shade(o, 0, 0, 0.52, 0.62, 0.02);
-  o.happyUntil = 0;
-  o.tick = (t, blend, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    const targetX = happy ? 0.34 * abs(sin(t * 11)) : blend * 0.08 * sin(t * 6.5) + (1 - blend) * 0.04 * sin(t * 1.8);
-    body.rotation.x += (targetX - body.rotation.x) * min(1, dt * 8);
-    body.position.y = 0.24 + (happy ? 0.05 * abs(sin(t * 9)) : 0);
-  };
-  return o;
-}
-
-function buildOwl(parent) {
-  portrait = true;
-  const o = group(parent);
-  const feather = 0x7a5f4c, chest = 0xf2e1c4;
-  ball(o, feather, 0, 0.28, 0, 0.34, 0.44, 0.32);
-  ball(o, chest, 0, 0.24, 0.1, 0.24, 0.3, 0.16);
-  const head = group(o, 0, 0.52, 0.02);
-  ball(head, feather, 0, 0, 0, 0.32, 0.28, 0.28);
-  box(head, yolk, 0, -0.04, 0.16, 0.06, 0.08, 0.08, 0.01);
-  const eyes = [-1, 1].map((s) => {
-    ball(head, yolk, s * 0.09, 0.03, 0.13, 0.09, 0.09, 0.04);
-    const pup = ball(head, ink, s * 0.09, 0.03, 0.15, 0.045, 0.045, 0.03);
-    box(head, feather, s * 0.13, 0.14, 0, 0.07, 0.11, 0.05, 0.02);
-    return pup;
-  });
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t, night) => {
-    const awake = night || t < o.happyUntil;
-    head.rotation.y = awake ? 0.5 * sin(t * 1.2) : 0.05 * sin(t * 0.7);
-    for (const e of eyes) e.scale.y = awake ? 1 : 0.18;
-  };
-  return o;
-}
-
-function buildDuck(parent, greenHead) {
-  portrait = true;
-  const o = group(parent);
-  ball(o, greenHead ? cream : yolk, 0, 0.12, 0, 0.26, 0.2, 0.38);
-  ball(o, greenHead ? teal : yolk, 0, 0.28, 0.16, 0.2, 0.19, 0.2);
-  box(o, red, 0, 0.26, 0.28, 0.11, 0.05, 0.13, 0.02);
-  for (const s of [-1, 1]) ball(o, ink, s * 0.075, 0.31, 0.22, 0.026);
-  portrait = false;
-  return o;
-}
-
-// 新增高精度生态动物：草原斑马、云朵绵羊、湿地白鹭
-function buildZebra(parent, scale = 1) {
-  portrait = true;
-  const o = group(parent);
-  const w = 0xfaf6ee, b = 0x262c33;
-  const body = group(o, 0, 0.92, 0);
-  ball(body, w, 0, 0, 0, 0.62, 0.56, 1.24);
-  for (let i = -2; i <= 2; i++) {
-    box(body, b, 0, 0.06, i * 0.19, 0.63, 0.38, 0.075, 0.02);
-  }
-  const neck = group(body, 0, 0.22, 0.48);
-  neck.rotation.x = 0.28;
-  cyl(neck, w, 0, 0.3, 0, 0.28, 0.66, 0.82);
-  for (let i = 0; i < 4; i++) {
-    box(neck, b, 0, 0.08 + i * 0.14, 0, 0.29, 0.055, 0.28, 0.01);
-    box(neck, i % 2 ? b : w, 0, 0.1 + i * 0.14, -0.17, 0.08, 0.12, 0.11, 0.02);
-  }
-  const head = group(neck, 0, 0.62, 0.08);
-  head.rotation.x = -0.25;
-  ball(head, w, 0, 0.02, 0.14, 0.32, 0.28, 0.52);
-  ball(head, b, 0, -0.02, 0.4, 0.18, 0.16, 0.16);
-  for (const s of [-1, 1]) {
-    ball(head, ink, s * 0.14, 0.07, 0.18, 0.042);
-    ball(head, w, s * 0.12, 0.22, -0.04, 0.08, 0.18, 0.07);
-    ball(head, b, s * 0.12, 0.29, -0.04, 0.05, 0.06, 0.05);
-  }
-  const tail = group(body, 0, 0.05, -0.62);
-  rod(tail, w, [0, 0, 0], [0, -0.34, -0.1], 0.045);
-  ball(tail, b, 0, -0.37, -0.11, 0.1, 0.14, 0.1);
-  const legs = [[-0.2, 0.38, 1], [0.2, 0.38, -1], [-0.2, -0.38, -1], [0.2, -0.38, 1]].map(([lx, lz, ph]) => {
-    const lg = group(o, lx, 0.72, lz);
-    cyl(lg, w, 0, -0.34, 0, 0.12, 0.7, 0.85);
-    cyl(lg, b, 0, -0.24, 0, 0.125, 0.07);
-    cyl(lg, b, 0, -0.44, 0, 0.12, 0.07);
-    cyl(lg, b, 0, -0.68, 0, 0.12, 0.09);
-    return [lg, ph];
-  });
-  o.scale.setScalar(scale);
-  portrait = false;
-  shade(o, 0, 0, 1.1, 1.6, 0.02);
-  o.happyUntil = 0;
-  o.tick = (t, blend = 0, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    const tNeck = happy ? 0.12 + 0.16 * sin(t * 6.5) : 0.28 + (1 - blend) * 0.16 * sin(t * 0.9);
-    neck.rotation.x += (tNeck - neck.rotation.x) * min(1, dt * 4.5);
-    head.rotation.y = happy ? 0.18 * sin(t * 5) : 0.18 * sin(t * 0.7);
-    body.position.y = 0.92 + (happy ? 0.08 * abs(sin(t * 7.5)) : blend * 0.03 * abs(sin(t * 6.2)));
-    tail.rotation.z = 0.24 * sin(t * (happy ? 7 : 2.6));
-    for (const [lg, ph] of legs) lg.rotation.x = blend * 0.42 * sin(t * 6.2 + ph);
-  };
-  return o;
-}
-
 function buildSheep(parent, scale = 1, woolCol = 0xfffaf0) {
-  portrait = true;
-  const o = group(parent);
-  const face = 0x4b3b34;
-  const body = group(o, 0, 0.46, 0);
-  // 蓬松云朵状羊毛球簇
-  ball(body, woolCol, 0, 0.04, 0, 0.64, 0.56, 0.82);
-  for (const [px, py, pz, r] of [[-0.24, 0.12, 0.14, 0.34], [0.24, 0.12, 0.14, 0.34], [-0.22, 0.1, -0.18, 0.34], [0.22, 0.1, -0.18, 0.34], [0, 0.24, 0.02, 0.38], [0, 0.04, -0.38, 0.24]])
-    ball(body, woolCol, px, py, pz, r, r * 0.92, r);
-  const head = group(body, 0, 0.14, 0.42);
-  ball(head, face, 0, 0, 0.06, 0.28, 0.27, 0.34);
-  ball(head, woolCol, 0, 0.14, -0.01, 0.26, 0.16, 0.22);
+  const a = faunaRig(parent, "sheep", woolCol, 0.456, 0.658, 0.603, 0.845, 0.606, 0.389, 0.417, 0.432, 0.405);
+  animalFace(a, 0x9a6955);
+  animalEars(a, 0x896151, peach, 0.322, 0.551, 1.897, 0.354, 0.144, "petal");
+  muzzle(a, 0xe4b58e);
+  woolly(a);
+  paws(a, 0.074, furInk, true, 0x9a6955);
+  sculpt(a.tail, woolCol, 0, -0.01, -0.074, 0.184, 0.214, 0.163);
+  a.animate = (t, joy, eat, pet, groom) => {
+    a.head.rotation.z += 0.17 * groom * cos(t * 5);
+  };
+  return finishFauna(a, scale);
+}
+function buildZebra(parent, scale = 1) {
+  const a = faunaRig(parent, "zebra", milk, 0.934, 0.711, 0.775, 1.387, 1.678, 0.766, 0.448, 0.472, 0.573, false, 56);
+  const stripe = 0x382e38;
+  a.torso.paint = (x, y, z) => (y > -0.27 && cos(33 * z + sin(8 * y) * 1.36 + z * y * 9) > 0.04 ? stripe : null);
+  taper(
+    a.neck,
+    milk,
+    [
+      [0, -0.13, -0.12, 0.261],
+      [0, 0.202, 0.009, 0.259],
+      [0, 0.547, 0.148, 0.19],
+      [0, 0.771, 0.303, 0.177],
+    ],
+    18,
+    44,
+  ).paint = (x, y, z) => (cos(34 * y + 9 * z) > 0.074 ? stripe : null);
+  mane(a, stripe, [0.18, -0.21], [0.937, 0.181], 11);
+  animalFace(a);
+  animalEars(a, milk, stripe, 0.297, 0.561, 0.298);
+  muzzle(a, 0x665358, furInk, 0.796, 0.648);
+  for (let i = -1; i <= 1; i++)
+    taper(a.face, stripe, [
+      [i * 0.22, 0.39, -0.193, 0.061],
+      [i * 0.18, 0.435, 0.166, 0.055],
+      [i * 0.093, 0.25, 0.413, 0.013],
+    ]);
+  paws(a, 0.083, stripe, true, milk);
+  for (const { l, hip } of a.legs)
+    for (let i = 0; i < 3; i++) sculpt(l, stripe, 0, -hip * (0.43 + i * 0.139), 0, 0.157, 0.052, 0.178, "pad", 10);
+  switchTail(a, stripe, 0.694);
+  a.bow = 0.737;
+  return finishFauna(a, scale);
+}
+function buildDeer(parent, scale = 1, antlers = scale > 0.92) {
+  const brown = 0xc37a45;
+  const a = faunaRig(parent, "deer", brown, 0.799, 0.514, 0.547, 1.086, 1.418, 0.566, 0.388, 0.395, 0.444, false, 52);
+  a.torso.paint = (x, y, z) =>
+    y < -0.17 || z < -0.44 || (y > 0.008 && sin(35 * z + sin(y * 23)) + cos(46 * y + z * 5) > 1.38) ? cream : null;
+  taper(
+    a.neck,
+    brown,
+    [
+      [0, -0.076, -0.07, 0.172],
+      [0, 0.198, 0.042, 0.175],
+      [0, 0.409, 0.132, 0.132],
+      [0, 0.622, 0.231, 0.131],
+    ],
+    14,
+  ).paint = (x, y, z) => (z > 0.17 + y * 0.25 ? cream : null);
+  animalFace(a, brown, 0.173, 0.241);
+  animalEars(a, brown, 0xf0be9a, 0.421, 0.726, 1.05);
+  muzzle(a, cream, furInk, 0.6, 0.498);
+  if (antlers)
+    for (const s of [-1, 1]) {
+      const ant = group(a.head, s * 0.098, 0.139, -0.033);
+      taper(
+        ant,
+        bark,
+        [
+          [0, 0, 0, 0.038],
+          [s * 0.04, 0.198, -0.07, 0.032],
+          [s * 0.158, 0.351, -0.103, 0.025],
+          [s * 0.214, 0.521, -0.045, 0.002],
+        ],
+        10,
+      );
+      taper(ant, bark, [
+        [s * 0.021, 0.127, -0.044, 0.027],
+        [s * 0.041, 0.235, 0.059, 0.021],
+        [s * 0.059, 0.349, 0.135, 0.001],
+      ]);
+      taper(ant, bark, [
+        [s * 0.135, 0.326, -0.102, 0.025],
+        [s * 0.096, 0.436, -0.139, 0.017],
+        [s * 0.081, 0.564, -0.121, 0.001],
+      ]);
+    }
+  paws(a, 0.059, furInk, true);
+  sculpt(a.tail, milk, 0, 0.064, -0.068, 0.125, 0.285, 0.104, "ear").rotation.x = -0.88;
+  a.bow = 0.649;
+  a.height = antlers ? 2.128 : 1.69;
+  return finishFauna(a, scale, antlers);
+}
+function buildCapybara(parent, scale = 1, fruitCol = yolk) {
+  const a = faunaRig(parent, "capy", 0xb87b50, 0.294, 0.628, 0.59, 0.99, 0.526, 0.415, 0.544, 0.486, 0.57);
+  animalFace(a, a.coat, 0.114, 0.285);
+  animalEars(a, 0x855339, 0xbe805c, 0.231, 0.29, 0.52, 0.338, 0.38, "petal");
+  const lip = muzzle(a, 0x80503a, furInk, 0.734, 0.501);
+  for (const s of [-1, 1]) ball(lip, furInk, s * 0.113, 0.054, 0.225, 0.052);
+  paws(a, 0.076, bark);
+  sculpt(a.head, fruitCol, 0, 0.319, -0.043, 0.225, 0.196, 0.216);
+  sculpt(a.head, leaf, 0.062, 0.416, -0.042, 0.084, 0.152, 0.046, "petal").rotation.z = -1.13;
+  a.animate = (t, joy, eat) => {
+    a.head.rotation.y *= 0.4;
+    a.head.rotation.x -= 0.39 * eat;
+    a.body.position.y += 0.018 * sin(t * 2);
+    a.body.rotation.x = -0.235 * eat;
+  };
+  return finishFauna(a, scale, fruitCol, 0);
+}
+function webFoot(p, c, x, y, z, size) {
+  const foot = group(p, x, y, z);
+  foot.scale.setScalar(size);
+  sculpt(foot, c, 0, 0, 0.27, 1, 0.226, 1.235, "petal", 12).rotation.y = 0.13;
+  for (let i = -1; i <= 1; i++)
+    taper(
+      foot,
+      c,
+      [
+        [0, 0, -0.14, 0.11],
+        [i * 0.23, 0.044, 0.43, 0.113],
+        [i * 0.481, 0, 0.952 - abs(i) * 0.121, 0.032],
+      ],
+      7,
+    );
+  return foot;
+}
+function buildOtter(parent) {
+  const a = faunaRig(parent, "otter", 0x875338, 0.165, 0.445, 0.373, 1.02, 0.354, 0.413, 0.429, 0.383, 0.385);
+  a.torso.paint = (x, y, z) => (y > 0.079 && z > -0.335 ? 0xe9c494 : null);
+  animalFace(a, 0xb57a48, 0.144);
+  animalEars(a, bark, 0xdda07a, 0.255, 0.294, 0.84, 0.382, 0.235, "petal");
+  muzzle(a, cream, furInk, 0.67, 0.369);
+  const shell = group(a.body, 0, 0.221, 0.02),
+    arms = [];
+  sculpt(shell, 0xf0b995, 0, 0, 0, 0.197, 0.083, 0.168, "petal");
   for (const s of [-1, 1]) {
-    ball(head, milk, s * 0.1, 0.04, 0.17, 0.042);
-    ball(head, ink, s * 0.1, 0.04, 0.19, 0.026);
-    const ear = group(head, s * 0.15, 0.04, 0);
-    ear.rotation.z = s * 0.62;
-    ball(ear, face, s * 0.06, -0.02, 0, 0.15, 0.075, 0.06);
+    const arm = group(a.body, s * 0.155, 0.078, 0.158);
+    taper(arm, bark, [
+      [0, 0, 0, 0.068],
+      [s * 0.033, 0.106, -0.076, 0.062],
+      [-s * 0.061, 0.164, -0.139, 0.052],
+    ]);
+    arms.push(arm);
+    webFoot(a.body, bark, s * 0.122, 0.058, -0.444, 0.115).rotation.x = -2.1;
+    for (let i = 0; i < 3; i++)
+      taper(
+        a.face,
+        cream,
+        [
+          [s * 0.24, -0.127 - i * 0.046, 0.49, 0.009],
+          [s * 0.44, -0.127 - i * 0.061, 0.447, 0.006],
+          [s * 0.615, -0.096 - i * 0.08, 0.409, 0.002],
+        ],
+        5,
+      );
   }
-  const legs = [[-0.16, 0.22, 1], [0.16, 0.22, -1], [-0.16, -0.22, -1], [0.16, -0.22, 1]].map(([lx, lz, ph]) => {
-    const lg = group(o, lx, 0.34, lz);
-    cyl(lg, face, 0, -0.17, 0, 0.085, 0.36);
-    return [lg, ph];
-  });
-  o.scale.setScalar(scale);
-  portrait = false;
-  shade(o, 0, 0, 0.86, 1.05, 0.02);
-  o.happyUntil = 0;
-  o.tick = (t, blend = 0, dt = 0.016) => {
-    const happy = t < o.happyUntil;
-    body.position.y = 0.46 + (happy ? 0.14 * abs(sin(t * 8.5)) : blend * 0.028 * abs(sin(t * 6.5)) + 0.012 * sin(t * 2.2));
-    const hx = happy ? -0.14 : (1 - blend) * (0.28 + 0.12 * sin(t * 1.4));
-    head.rotation.x += (hx - head.rotation.x) * min(1, dt * 4.5);
-    for (const [lg, ph] of legs) lg.rotation.x = blend * 0.42 * sin(t * 6.5 + ph);
+  taper(a.tail, bark, [
+    [0, 0, 0, 0.112],
+    [0, -0.03, -0.266, 0.088],
+    [0.096, -0.058, -0.475, 0.003],
+  ]);
+  a.animate = (t, joy) => {
+    const tap = joy * sin(t * 16);
+    arms[0].rotation.x = 0.36 * tap;
+    arms[1].rotation.x = -0.36 * tap;
+    shell.position.y = 0.221 + 0.046 * abs(tap);
+    a.body.rotation.z = 0.094 * sin(t * 2.45);
+    a.head.rotation.x -= 0.36;
   };
-  return o;
+  return finishFauna(a, 1, "", 0);
 }
-
+function buildPlatypus(parent) {
+  const a = faunaRig(parent, "platypus", 0x855039, 0.15, 0.427, 0.342, 0.885, 0.241, 0.364, 0.328, 0.29, 0.374);
+  animalFace(a, a.coat, 0.123, 0.279);
+  sculpt(a.face, 0x596475, 0, -0.166, 0.674, 0.801, 0.29, 0.983, "petal");
+  for (const s of [-1, 1]) {
+    ball(a.face, ink, s * 0.157, -0.036, 0.858, 0.057);
+    for (const z of [-0.296, 0.258]) webFoot(a.body, 0x615245, s * 0.174, -0.095, z, 0.145).rotation.y = s * 0.799;
+  }
+  sculpt(a.tail, 0x654031, 0, 0, -0.206, 0.317, 0.13, 0.632, "petal");
+  a.animate = (t, joy, eat, pet) => {
+    a.body.rotation.z = 0.079 * sin(t * 3) + max(0, joy - pet) * P;
+  };
+  return finishFauna(a, 1, "", 0);
+}
+function plumage(a, top, tips, length, depth) {
+  for (const s of [-1, 1]) {
+    const wing = group(a.body, s * a.w * 0.403, a.h * 0.17, 0);
+    for (let j = 0; j < 5; j++) {
+      const u = j / 4;
+      const feather = sculpt(
+        wing,
+        j > 2 ? tips : top,
+        s * 0.017 * (4 - j),
+        -length * (0.227 + 0.176 * u),
+        depth * (0.199 - 0.592 * u),
+        a.w * (0.223 - 0.024 * u),
+        length * (0.78 + 0.19 * u),
+        depth * 0.399,
+        "ear",
+        11,
+      );
+      feather.rotation.x = 0.32 + u * 0.386;
+      feather.rotation.z = P;
+    }
+    a.wings.push({ wing, s });
+  }
+}
+function buildDuck(parent, greenHead) {
+  const a = faunaRig(
+    parent,
+    "duck",
+    greenHead ? 0x9f7357 : 0xf4bd43,
+    0.144,
+    0.384,
+    0.367,
+    0.648,
+    0.372,
+    0.206,
+    0.328,
+    0.329,
+    0.327,
+  );
+  animalFace(a, greenHead ? 0x246a55 : 0xffd65d, 0.128, 0.276);
+  sculpt(a.face, 0xef8929, 0, -0.134, 0.509, 0.67, 0.267, 0.633, "petal");
+  if (greenHead) sculpt(a.neck, milk, 0, 0.093, 0.035, 0.289, 0.128, 0.312);
+  plumage(a, greenHead ? 0x887264 : 0xffdb76, greenHead ? 0x2c5769 : 0xf7a531, 0.249, 0.51);
+  for (const s of [-1, 1]) webFoot(a.body, 0xe07d29, s * 0.087, -0.132, -0.123, 0.101);
+  sculpt(a.tail, a.coat, 0, 0.047, -0.021, 0.217, 0.273, 0.128, "ear").rotation.x = -1.039;
+  a.bow = 0.55;
+  return finishFauna(a, 1, greenHead, 0);
+}
+function wader(parent, pink, scale) {
+  const col = pink ? 0xffa1ac : 0xfffcf1,
+    dark = pink ? 0xcb5966 : 0x485345;
+  const a = faunaRig(
+    parent,
+    pink ? "flamingo" : "egret",
+    col,
+    pink ? 0.971 : 0.733,
+    0.442,
+    0.421,
+    0.831,
+    pink ? 1.863 : 1.49,
+    0.458,
+    0.278,
+    0.273,
+    0.309,
+  );
+  animalFace(a, col, 0.152, 0.281);
+  const neckHeight = a.hy - a.y;
+  taper(
+    a.neck,
+    col,
+    [
+      [0, -0.066, -0.087, 0.154],
+      [0, 0.211, 0.083, 0.101],
+      [0, 0.422, 0.011, 0.063],
+      [0, neckHeight * 0.784, -0.021, 0.061],
+      [0, neckHeight, 0.159, 0.085],
+    ],
+    12,
+    29,
+  );
+  if (pink) {
+    taper(
+      a.head,
+      cream,
+      [
+        [0, -0.02, 0.081, 0.07],
+        [0, -0.053, 0.188, 0.057],
+        [0, -0.129, 0.24, 0.052],
+        [0, -0.216, 0.205, 0.007],
+      ],
+      12,
+      18,
+    ).paint = (x, y) => (y < -0.098 ? furInk : null);
+  } else {
+    taper(a.head, 0xeb9b28, [
+      [0, -0.021, 0.099, 0.057],
+      [0, -0.028, 0.249, 0.039],
+      [0, -0.043, 0.568, 0.002],
+    ]);
+    for (const s of [-1, 1])
+      taper(a.head, milk, [
+        [s * 0.044, 0.09, -0.025, 0.032],
+        [s * 0.061, 0.118, -0.154, 0.019],
+        [s * 0.058, 0.061, -0.281, 0.001],
+      ]);
+  }
+  for (const s of [-1, 1]) {
+    const bent = pink && s === 1,
+      x = s * 0.073,
+      y = bent ? 0.476 : 0.035,
+      z = bent ? 0.243 : 0.035;
+    taper(a.o, dark, [
+      [x, a.y, 0, 0.034],
+      [x, a.y * 0.56, -0.077, 0.023],
+      [x, y, z, 0.017],
+    ]);
+    webFoot(a.o, pink ? dark : yolk, x, y, z, 0.12);
+  }
+  plumage(a, col, pink ? 0xe65e7d : 0xc4d9dd, 0.384, 0.758);
+  a.bow = 0.62;
+  a.animate = (t, joy, eat) => {
+    a.neck.rotation.x += 0.129 * sin(t * 1.66) + 0.155 * joy * sin(t * 5);
+  };
+  return finishFauna(a, scale, "", 0);
+}
 function buildEgret(parent, scale = 1) {
-  portrait = true;
-  const o = group(parent);
-  const white = 0xfffdf8, beak = 0xf0ad38;
-  for (const s of [-0.07, 0.07]) cyl(o, 0x3b4448, s, 0.34, 0, 0.032, 0.68);
-  const body = group(o, 0, 0.72, 0);
-  ball(body, white, 0, 0, 0, 0.3, 0.24, 0.56);
-  const wings = [-1, 1].map((s) => {
-    const w = group(body, s * 0.15, 0.04, -0.02);
-    ball(w, 0xf2f5f2, s * 0.03, 0, 0, 0.08, 0.2, 0.48);
-    return [w, s];
-  });
-  const neck = group(body, 0, 0.1, 0.22);
-  cyl(neck, white, 0, 0.22, 0.03, 0.068, 0.46);
-  ball(neck, white, 0, 0.45, 0.07, 0.15, 0.14, 0.18);
-  rod(neck, white, [0, 0.5, 0.02], [0, 0.54, -0.18], 0.024);
-  rod(neck, beak, [0, 0.44, 0.14], [0, 0.41, 0.42], 0.034, 0.25);
-  for (const s of [-1, 1]) ball(neck, ink, s * 0.06, 0.47, 0.12, 0.024);
-  o.scale.setScalar(scale);
-  portrait = false;
-  o.happyUntil = 0;
-  o.tick = (t, ph = 0) => {
-    const happy = t < o.happyUntil;
-    neck.rotation.x = happy ? 0.22 * sin(t * 5 + ph) : 0.14 * sin(t * 1.1 + ph);
-    for (const [w, s] of wings) w.rotation.z = happy ? s * (0.72 + 0.3 * sin(t * 9 + ph)) : s * 0.06 * abs(sin(t * 0.7 + ph));
-    body.position.y = 0.72 + 0.015 * sin(t * 1.8 + ph);
-  };
-  return o;
+  return wader(parent, false, scale);
 }
-
+function buildFlamingo(parent) {
+  return wader(parent, true, 1);
+}
+function buildPenguin(parent, baby = false) {
+  const col = baby ? 0x8a9da6 : 0x26354a;
+  const a = faunaRig(parent, "penguin", col, 0.422, 0.562, 0.79, 0.497, 0.726, 0.023, 0.49, 0.46, 0.435, true, 26);
+  a.torso.paint = (x, y, z) => (z > 0.094 + 0.47 * y * y ? milk : null);
+  animalFace(a, col, 0.15, 0.223);
+  for (const s of [-1, 1]) {
+    sculpt(a.face, milk, s * 0.183, -0.063, 0.337, 0.491, 0.68, 0.233, "petal");
+    const eye = a.eyes[s === 1 ? 1 : 0];
+    eye.eyes.position.z = 0.052;
+    eye.lid.position.z = 0.082;
+    if (!baby)
+      taper(a.face, yolk, [
+        [s * 0.083, 0.241, 0.403, 0.012],
+        [s * 0.303, 0.304, 0.296, 0.048],
+        [s * 0.65, 0.322, 0.053, 0.002],
+      ]);
+    webFoot(a.o, 0xe38a36, s * 0.136, 0.04, 0.094, 0.189);
+  }
+  sculpt(a.face, 0xf79b2d, 0, -0.084, 0.487, 0.362, 0.214, 0.34, "ear").rotation.x = P / 2;
+  plumage(a, col, col, 0.503, 0.33);
+  a.animate = (t, joy) => {
+    a.body.rotation.z = (0.062 + 0.138 * joy) * sin(t * 4.7);
+  };
+  return finishFauna(a, baby ? 0.634 : 1, baby, 0);
+}
+function buildKiwi(parent) {
+  const a = faunaRig(parent, "kiwi", 0x946341, 0.269, 0.377, 0.43, 0.499, 0.362, 0.187, 0.252, 0.241, 0.246);
+  animalFace(a, a.coat, 0.165, 0.278);
+  taper(
+    a.head,
+    0xe4ba84,
+    [
+      [0, 0.002, 0.067, 0.037],
+      [0, -0.077, 0.23, 0.026],
+      [0, -0.198, 0.419, 0.006],
+    ],
+    10,
+  );
+  a.bow = 0.037;
+  a.nod = 0.04;
+  for (const s of [-1, 1]) {
+    taper(a.o, bark, [
+      [s * 0.077, 0.176, 0, 0.031],
+      [s * 0.079, 0.068, -0.026, 0.024],
+      [s * 0.083, 0.031, 0.016, 0.017],
+    ]);
+    webFoot(a.o, oak, s * 0.086, 0.025, 0.013, 0.096);
+    for (let i = 0; i < 4; i++)
+      sculpt(
+        a.body,
+        i % 2 ? 0x84573c : 0xa87b50,
+        s * (0.155 - 0.01 * abs(1 - i)),
+        0.025,
+        0.062 - 0.049 * i,
+        0.069,
+        0.155,
+        0.103,
+        "ear",
+        10,
+      ).rotation.x = -1.236;
+  }
+  a.animate = (t, joy, eat) => {
+    a.body.rotation.x = 0.063 - eat * (0.174 + 0.114 * sin(t * 11));
+  };
+  return finishFauna(a);
+}
+function buildOwl(parent) {
+  const a = faunaRig(parent, "owl", 0x84563f, 0.292, 0.549, 0.59, 0.442, 0.555, 0.03, 0.601, 0.488, 0.463, true);
+  animalFace(a, 0x966345, 0.216, 0.225, cream);
+  for (const s of [-1, 1]) {
+    sculpt(a.face, yolk, s * 0.228, 0.056, 0.439, 0.291, 0.365, 0.108, "petal");
+    taper(a.face, bark, [
+      [s * 0.164, 0.325, 0.309, 0.058],
+      [s * 0.373, 0.386, 0.117, 0.077],
+      [s * 0.496, 0.596, 0, 0.002],
+    ]);
+    webFoot(a.o, oak, s * 0.12, 0.026, 0.096, 0.135);
+  }
+  for (let i = -1; i <= 1; i++)
+    for (let j = 0; j < 2; j++)
+      sculpt(
+        a.body,
+        cream,
+        i * 0.094,
+        -0.054 - j * 0.104,
+        0.199 - abs(i) * 0.019,
+        0.092,
+        0.116,
+        0.042,
+        "ear",
+        10,
+      ).rotation.z = P;
+  sculpt(a.face, yolk, 0, -0.123, 0.498, 0.161, 0.296, 0.177, "ear").rotation.z = P;
+  plumage(a, bark, 0x693f34, 0.402, 0.335);
+  a.animate = (t, joy) => {
+    a.head.rotation.y += 0.58 * sin(t * 0.867);
+  };
+  return finishFauna(a, 1, "", 0);
+}
+function sittingPaws(a, col) {
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const arm = group(a.body, s * a.w * 0.384, a.h * 0.233, 0.028);
+    taper(
+      arm,
+      col,
+      [
+        [0, 0, 0, 0.137],
+        [-s * 0.01, -0.196, 0.128, 0.119],
+        [-s * 0.147, -0.276, 0.368, 0.1],
+        [-s * 0.19, -0.26, 0.423, 0.008],
+      ],
+      12,
+    );
+    arms.push(arm);
+    sculpt(a.body, col, s * a.w * 0.344, -a.y + 0.16, 0.233, 0.329, 0.34, 0.416, "pad");
+    sculpt(a.body, 0x81565a, s * a.w * 0.344, -a.y + 0.152, 0.423, 0.18, 0.141, 0.053, "petal");
+  }
+  return arms;
+}
+function buildPanda(parent, scale = 1) {
+  const charcoal = 0x302d36;
+  const a = faunaRig(parent, "panda", milk, 0.534, 0.938, 1.046, 0.857, 1.126, 0.107, 0.936, 0.822, 0.772, true);
+  a.torso.paint = (x, y) => (y > 0.119 ? charcoal : null);
+  animalFace(a, milk, 0.114, 0.219, charcoal);
+  animalEars(a, charcoal, 0x59434a, 0.314, 0.359, 0.595, 0.354, 0.358, "petal");
+  muzzle(a, milk, furInk, 0.427, 0.261);
+  const arms = sittingPaws(a, charcoal);
+  const shoot = group(a.body, 0, 0.032, 0.439);
+  taper(shoot, 0x89a643, [
+    [0, -0.292, 0, 0.043],
+    [0, 0.06, 0, 0.042],
+    [0, 0.39, 0, 0.028],
+  ]);
+  for (let i = -1; i <= 1; i++) sculpt(shoot, 0x577e39, 0, i * 0.205, 0, 0.096, 0.038, 0.095, "pad", 9);
+  for (const s of [-1, 1]) sculpt(shoot, leaf, s * 0.055, 0.303, 0, 0.084, 0.263, 0.038, "ear").rotation.z = -s * 0.637;
+  a.animate = (t, joy, eat) => {
+    shoot.rotation.z = 0.39 + 0.173 * sin(t * 4);
+    a.body.rotation.z += 0.116 * joy * sin(t * 4);
+    for (const arm of arms) arm.rotation.x = -eat * (0.252 + 0.095 * sin(t * 9));
+  };
+  return finishFauna(a, scale);
+}
+function bandTail(a, redPanda) {
+  const knots = redPanda
+    ? [
+        [0, 0, 0, 0.096],
+        [0.033, -0.059, -0.263, 0.128],
+        [0.184, 0.02, -0.537, 0.123],
+        [0.303, 0.162, -0.675, 0.098],
+        [0.372, 0.236, -0.704, 0],
+      ]
+    : [
+        [0, 0, 0, 0.062],
+        [0.206, 0.129, -0.279, 0.071],
+        [0.356, 0.596, -0.347, 0.066],
+        [0.265, 1.006, -0.283, 0.059],
+        [0.144, 1.08, -0.197, 0],
+      ];
+  taper(a.tail, redPanda ? 0xa34024 : furInk, knots, 12, 60).paint = (x, y, z, i) =>
+    Math.floor(i / (12 * (redPanda ? 7 : 5))) % 2 ? (redPanda ? 0xf3af69 : milk) : null;
+}
+function buildRedPanda(parent) {
+  const auburn = 0xb64423,
+    dark = 0x452a2a;
+  const a = faunaRig(parent, "redPanda", auburn, 0.313, 0.47, 0.458, 0.748, 0.535, 0.312, 0.567, 0.474, 0.432);
+  a.torso.paint = (x, y) => (y < -0.044 ? dark : null);
+  animalFace(a, auburn, 0.135, 0.228, 0x783524);
+  animalEars(a, milk, 0x754237, 0.348, 0.396, 0.48);
+  muzzle(a, milk);
+  for (const s of [-1, 1]) {
+    sculpt(a.face, cream, s * 0.261, 0.225, 0.344, 0.191, 0.097, 0.104, "petal").rotation.z = s * 0.268;
+    sculpt(a.face, milk, s * 0.331, -0.171, 0.329, 0.191, 0.351, 0.09, "ear").rotation.z = -s * 0.54;
+  }
+  paws(a, 0.076, dark, false, dark);
+  bandTail(a, true);
+  a.animate = (t, joy) => {
+    a.body.rotation.x = -0.768 * joy;
+    a.body.position.y += 0.147 * joy;
+    a.head.rotation.x += 0.28 * joy;
+    for (const { l, end } of a.legs)
+      if (end > 0) {
+        l.position.y += 0.369 * joy;
+        l.rotation.x -= joy * (1.71 + 0.248 * sin(t * 7));
+      }
+  };
+  return finishFauna(a);
+}
+function buildLemur(parent) {
+  const a = faunaRig(parent, "lemur", 0x968e87, 0.336, 0.41, 0.591, 0.398, 0.687, 0.053, 0.397, 0.379, 0.347, true);
+  animalFace(a, milk, 0.157, 0.223, furInk);
+  animalEars(a, milk, 0x72616a, 0.374, 0.363, 1.052, 0.399, 0.184, "petal");
+  muzzle(a, 0x71666a, furInk, 0.449, 0.459);
+  a.torso.paint = (x, y, z) => (z > 0.132 ? milk : null);
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const arm = group(a.body, s * 0.158, 0.145, 0);
+    taper(arm, a.coat, [
+      [0, 0, 0, 0.072],
+      [s * 0.049, -0.153, 0.038, 0.052],
+      [0, -0.286, 0.136, 0.045],
+    ]);
+    sculpt(arm, furInk, 0, -0.303, 0.15, 0.102, 0.127, 0.099, "pad");
+    arms.push(arm);
+    sculpt(a.body, 0x61585c, s * 0.132, -0.237, 0.11, 0.182, 0.197, 0.278, "pad");
+  }
+  bandTail(a, false);
+  a.height = 1.4;
+  a.animate = (t, joy) => {
+    arms[0].rotation.z = -(arms[1].rotation.z = 0.178 + joy * 1.581);
+    a.head.rotation.x -= joy * 0.27;
+  };
+  return finishFauna(a);
+}
 // ======================== 生物手账与定位 ========================
 function logFauna(id) {
   if (!state.fauna) state.fauna = {};
@@ -1065,7 +1158,7 @@ function exitOasis(gateId = "south") {
 }
 
 // ======================== 实体双开木闸门组件（支持推开旋转 + 自动关合 + 真实碰撞控制） ========================
-function buildSwingGate(parent, x, z, rot, labelText, width = 4.6) {
+function buildSwingGate(parent, x, z, rot, labelText, width = 4.6, moving = true) {
   const y = oasisTerrain(x, z);
   const g = group(parent, x, y, z, rot);
   const half = width / 2;
@@ -1080,6 +1173,7 @@ function buildSwingGate(parent, x, z, rot, labelText, width = 4.6) {
   sign(sgBack, labelText, 0, 0, 0, min(5.4, width + 0.6), 0.62);
   lamp(g, -half + 0.3, 3.22, 0.24, 0.26);
   lamp(g, half - 0.3, 3.22, 0.24, 0.26);
+  if (moving) kiln(g);
   // 两扇实体双开木栅门翼
   const leftLeaf = group(g, -half, 0.9, 0);
   const rightLeaf = group(g, half, 0.9, 0);
@@ -1087,6 +1181,7 @@ function buildSwingGate(parent, x, z, rot, labelText, width = 4.6) {
     box(leaf, oak, dir * (half * 0.48), 0, 0, half * 0.92, 1.38, 0.14, 0.03, "wood");
     for (let i = -1; i <= 1; i++)
       flat(leaf, cream, dir * (half * 0.48 + i * 0.48), 0, 0, 0.12, 1.22, 0.18);
+    if (moving) kiln(leaf);
   }
   return { root: g, leftLeaf, rightLeaf, x, z, rot, width, openUntil: 0, angle: 0 };
 }
@@ -1142,6 +1237,73 @@ function buildOasisShuttle(parent, x, z, rot = 0) {
 }
 
 // ======================== 搭建城市街心花园与 4 座绿洲观光接驳站 + 城郊 57,600㎡ 湿地绿洲半岛 ========================
+// A wide view across the lake can include every habitat. Keep text at its
+// original resolution, but draw all the static sign faces from one atlas.
+function batchHabitatDetails(root) {
+  root.updateWorldMatrix(true, true);
+  const labels = [], lights = new Map(), shadows = [];
+  root.traverse((m) => {
+    if (!m.isMesh || m.isInstancedMesh) return;
+    if (m.material === shadow) shadows.push(m);
+    else if (m.geometry === plane && m.material.map?.isCanvasTexture) labels.push(m);
+    else if (m.material.isMeshBasicMaterial && lamps.includes(m.material)) {
+      if (!lights.has(m.geometry)) lights.set(m.geometry, []);
+      lights.get(m.geometry).push(m);
+    }
+  });
+  for (const [geometry, bulbs] of lights) {
+    const batch = new T.InstancedMesh(geometry, bulbs[0].material, bulbs.length);
+    bulbs.forEach((bulb, i) => {
+      batch.setMatrixAt(i, bulb.matrixWorld);
+      bulb.removeFromParent();
+      if (i) lamps.splice(lamps.indexOf(bulb.material), 1);
+    });
+    root.add(batch);
+  }
+  const pos = [], uv = [], index = [], point = new V();
+  const images = [...new Set(labels.map((m) => m.material.map.image))];
+  const width = 4 * 400, height = Math.ceil(images.length / 4) * 132;
+  const atlas = brush(width, height, (ctx) => {
+    images.forEach((img, i) => ctx.drawImage(img, 8 + (i % 4) * 400, 8 + Math.floor(i / 4) * 132));
+  });
+  for (const label of labels) {
+    const img = label.material.map.image, cell = images.indexOf(img);
+    const x = 8 + (cell % 4) * 400, y = 8 + Math.floor(cell / 4) * 132, base = pos.length / 3;
+    for (let j = 0; j < 4; j++) {
+      point.fromBufferAttribute(plane.attributes.position, j).applyMatrix4(label.matrixWorld);
+      pos.push(point.x, point.y, point.z);
+      uv.push((x + (j % 2) * img.width) / width, 1 - (y + (j >> 1) * img.height) / height);
+    }
+    for (const j of plane.index.array) index.push(base + j);
+    label.removeFromParent();
+  }
+  const boards = new T.BufferGeometry();
+  boards.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  boards.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  boards.setIndex(index);
+  mesh(root, boards, new T.MeshBasicMaterial({ map: atlas }), 0, 0, 0, 1, 1, 1);
+
+  // Contact shadows follow the same joints as the feet, including approaches.
+  const pads = new T.InstancedMesh(plane, shadow, shadows.length);
+  pads.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  pads.frustumCulled = false;
+  root.add(pads);
+  const anchors = shadows.map((m) => {
+    const parent = m.parent;
+    m.removeFromParent();
+    return { parent, local: m.matrix };
+  });
+  const transform = new T.Matrix4();
+  return () => {
+    for (let i = 0; i < anchors.length; i++) {
+      const anchor = anchors[i];
+      anchor.parent.updateWorldMatrix(true, false);
+      pads.setMatrixAt(i, transform.multiplyMatrices(anchor.parent.matrixWorld, anchor.local));
+    }
+    pads.instanceMatrix.needsUpdate = true;
+  };
+}
+
 function animalPark() {
   // ---------------- A. 市中心中央街心公园 + 4 座城郊绿洲观光接驳站（告别“任意门”与静态假象！） ----------------
   // 1. 中央街心公园（真实定位：42×27.6m 精致街心花园 + 2.2m 观星台 + 花坛喷泉 + 城郊绿洲观光巴士总站）
@@ -1671,13 +1833,13 @@ function animalPark() {
       }
     }
   }
+  // Only the ranch leaves pivot. Bake the four fixed shuttle entrances with the perimeter.
   const perimeterGates = OASIS_GATES.map((g) => ({
     meta: g,
-    gate: buildSwingGate(oasisRoot, g.ox, g.oz, g.orot, `${g.name} → ${g.cityLabel}`, 5.4),
+    gate: buildSwingGate(rimGroup, g.ox, g.oz, g.orot, `${g.name} → ${g.cityLabel}`, 5.4, false),
   }));
-  const oasisBus = buildOasisShuttle(oasisRoot, 9.2, 107.2, -0.18);
+  const oasisBus = buildOasisShuttle(rimGroup, 9.2, 107.2, -0.18);
   oasisBus.position.y = oasisTerrain(9.2, 107.2) + 0.04;
-  kiln(oasisBus);
   kiln(rimGroup);
   oasisBlock(9.2, 107.2, 5.6, 2.4);
 
@@ -1731,6 +1893,7 @@ function animalPark() {
     box(arm, bark, 0, 1.6, 0.1, 0.14, 3.1, 0.08, 0.02, "wood");
     box(arm, 0xfff3d4, 0.32, 1.9, 0.1, 0.56, 2.2, 0.05, 0.02, "felt");
   }
+  kiln(windmillBlades);
   // 小猪泥塘与木食槽
   const mudY = oasisTerrain(-68.5, -66.5);
   cyl(nw, 0x8a6548, -68.5, mudY + 0.07, -66.5, 4.6, 0.14, 0.92, "clay", 14);
@@ -1893,11 +2056,11 @@ function animalPark() {
   }
   habitatPlaque(se, 38.2, 40.6, 0.35, "🍊 水豚温泉溪谷", "柚墩墩一家四口");
   oasisBlock(44, 48, 11.4, 9.2);
-  const steam = [];
-  for (let i = 0; i < 7; i++) {
-    const sb = ball(oasisRoot, milk, 44 + (i - 3) * 1.4, cy0 + 0.72, 48 + sin(i * 1.4) * 1.5, 1);
-    steam.push(sb);
-  }
+  const steam = new T.InstancedMesh(oval, mat("clay"), 7);
+  steam.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  steam.boundingSphere = new T.Sphere(new V(44, cy0 + 1.1, 48), 5);
+  for (let i = 0; i < steam.count; i++) steam.setColorAt(i, color(milk));
+  oasisRoot.add(steam);
 
   // SE-2: 火烈鸟红树浅滩（68, 44）+ 支柱根红树林 + 临滩观鸟木栈道
   const fy0 = oasisTerrain(68, 44);
@@ -2529,7 +2692,8 @@ function animalPark() {
     flamingos, platypus, platypus2, penguins, panda, babyPanda, redPanda, redPanda2,
     lemur, lemurs, deer, doe, fawn, fawn2, kiwi, kiwi2, owl, steam, windmillBlades,
     instKoi, koiData, instButterflies, bflyData, instSkyBirds, skyBirdData,
-    perimeterGates, cy0, pgy0, ply0,
+    perimeterGates, cy0, pgy0, ply0, alpacas: [alpaca,...alpacaFriends],
+    updatePads: batchHabitatDetails(oasisRoot),
     rabbitHappy: 0, penguinSlide: -99,
   };
 }
@@ -2537,6 +2701,20 @@ function animalPark() {
 const _oasisDummy = new T.Object3D();
 
 // ======================== 动物深度互动面板 ========================
+const snackProps = { 甜苹果: "apple", 胡萝卜条: "carrot", 柚子: "yuzu", 豆乳面包: "bread" };
+function nearestFauna(group) {
+  let best = null,
+    gap = Infinity;
+  for (const entry of group) {
+    const o = Array.isArray(entry) ? entry[0] : entry,
+      d = distance(o.position);
+    if (d < gap) {
+      best = o;
+      gap = d;
+    }
+  }
+  return best;
+}
 function interactElephant() {
   const el = parkState.elephant;
   const foods = ["甜苹果", "胡萝卜条", "柚子", "豆乳面包"].filter((k) => (state.item[k] || 0) > 0);
@@ -2551,12 +2729,16 @@ function interactElephant() {
           el.massageUntil = elapsed + 4.5;
           el.sprayStart = elapsed;
           if (parkState.babyElephant) parkState.babyElephant.happyUntil = elapsed + 4.5;
-          pose("sit", 3.2);
+          greetAnimal(el, "massage", null, 4.5);
           tickClock(0.25);
           fx("card");
           const first = logFauna("caicaibei");
           if (!state.item["踩踩背纪念章"]) mark("踩踩背纪念章");
-          tell(first ? "踩踩背轻手轻脚帮你松了松肩，还送了你一枚「踩踩背纪念章」！" : "踩踩背轻手轻脚帮你松了松肩，浑身轻松多了！");
+          tell(
+            first
+              ? "踩踩背轻手轻脚帮你松了松肩，还送了你一枚「踩踩背纪念章」！"
+              : "踩踩背轻手轻脚帮你松了松肩，浑身轻松多了！",
+          );
           exit();
         },
       ],
@@ -2567,10 +2749,15 @@ function interactElephant() {
           el.happyUntil = elapsed + 4;
           el.sprayStart = elapsed;
           if (parkState.babyElephant) parkState.babyElephant.happyUntil = elapsed + 4;
-          pose("wave", 2);
+          greetAnimal(el, feedName ? "feed_mid" : "pet_low", snackProps[feedName], 3.8);
+          if (feedName) parkState.babyElephant.eatUntil = elapsed + 4;
           fx("bell");
           logFauna("caicaibei");
-          tell(feedName ? `踩踩背和小踩卷起长鼻子接过${feedName}，开心地喷出一串晶莹小水花！` : "踩踩背用长鼻子轻轻碰了碰你的手心，小踩在旁边甩着小耳朵。");
+          tell(
+            feedName
+              ? `踩踩背和小踩卷起长鼻子接过${feedName}，开心地喷出一串晶莹小水花！`
+              : "踩踩背用长鼻子轻轻碰了碰你的手心，小踩在旁边甩着小耳朵。",
+          );
           exit();
         },
       ],
@@ -2595,18 +2782,28 @@ function interactPig() {
           pig.happyUntil = elapsed + 3.5;
           pig.followUntil = elapsed + 180;
           if (parkState.piglets) parkState.piglets.forEach((p) => (p.happyUntil = elapsed + 3.5));
-          pose("wave", 1.8);
+          greetAnimal(pig, feedName ? "feed_low" : "pet_low", snackProps[feedName]);
           fx("card");
           const first = logFauna("zhupi");
-          tell(first ? "结识了小猪「猪皮」！它开心原地转圈，决定陪你逛遍阳光牧场~" : "猪皮哼哼两声，颠颠地跟上你在牧场散步！");
+          tell(
+            first ? "结识了小猪「猪皮」！它开心原地转圈，决定陪你逛遍阳光牧场~" : "猪皮哼哼两声，颠颠地跟上你在牧场散步！",
+          );
           exit();
         },
       ],
-      ...(following ? [["让猪皮回风车院自己玩", () => {
-        pig.followUntil = 0;
-        tell("猪皮摇摇小尾巴，蹦蹦跳跳回风车红屋找小猪仔玩去啦。");
-        exit();
-      }]] : []),
+      ...(following
+        ? [
+            [
+              "让猪皮回风车院自己玩",
+              () => {
+                pig.followUntil = 0;
+                greetAnimal(pig, "pet_low");
+                tell("猪皮摇摇小尾巴，蹦蹦跳跳回风车红屋找小猪仔玩去啦。");
+                exit();
+              },
+            ],
+          ]
+        : []),
       ["查看生物手账", faunaBook],
     ],
   );
@@ -2616,7 +2813,8 @@ function interactPig() {
 function parkOptions() {
   if (!parkState || !state.inPark || state.inRoom || state.layer || aboard) return [];
   const list = [];
-  const { elephant, giraffe, pig, alpaca, deer, kiwi, perimeterGates } = parkState;
+  const { elephant, giraffe, pig, deer, kiwi, perimeterGates } = parkState;
+  const alpaca = nearestFauna(parkState.alpacas);
 
   // 1. 东南西北四座返城观光接驳站（乘车返回城区对应站点）
   for (const { meta } of perimeterGates) {
@@ -2652,146 +2850,367 @@ function parkOptions() {
     list.push({ x: pig.position.x, z: pig.position.z, name: "摸摸小猪猪皮", fn: interactPig });
   if (distance(alpaca.position) < 3.6)
     list.push({
-      x: alpaca.position.x, z: alpaca.position.z, name: "给羊驼毛球梳毛",
+      x: alpaca.position.x,
+      z: alpaca.position.z,
+      name: "给羊驼毛球梳毛",
       fn: () => {
-        alpaca.happyUntil = elapsed + 3.6;
-        alpaca.bubbleStart = elapsed;
-        parkState.alpacaFriends.forEach((a) => { a.happyUntil = elapsed + 3.6; a.bubbleStart = elapsed; });
-        pose("wave", 1.8); fx("bell");
+        parkState.alpacas.forEach((a) => {
+          a.happyUntil = elapsed + 3.6;
+          a.bubbleStart = elapsed;
+        });
+        greetAnimal(alpaca, "brush", "brush", 3.6);
+        fx("bell");
         const first = logFauna("maoqiu");
-        tell(first ? "结识安第斯羊驼群「毛球与伙伴」！它们开心连蹦，吐出一串亮晶晶小泡泡！" : "毛球和焦糖羊驼蓬松的卷毛软乎乎的，冲你吐出彩虹小泡泡。");
+        tell(
+          first
+            ? "结识安第斯羊驼群「毛球与伙伴」！它们开心连蹦，吐出一串亮晶晶小泡泡！"
+            : "毛球和焦糖羊驼蓬松的卷毛软乎乎的，冲你吐出彩虹小泡泡。",
+        );
       },
     });
-  const nearZebra = parkState.zebras.find((z) => distance(z.position) < 4.5);
-  if (nearZebra || hypot(state.x + 31, state.z - 69) < 4.5)
+  const nearZebra = nearestFauna(parkState.zebras);
+  if (distance(nearZebra.position) < 4.5 || hypot(state.x + 31, state.z - 69) < 4.5)
     list.push({
-      x: (nearZebra || parkState.zebras[0]).position.x,
-      z: (nearZebra || parkState.zebras[0]).position.z,
+      x: nearZebra.position.x,
+      z: nearZebra.position.z,
       name: "喂草原斑马群吃嫩草",
       fn: () => {
-        parkState.zebras.forEach((z) => (z.happyUntil = elapsed + 3.8));
-        pose("wave", 1.8); fx("card");
+        for (const z of parkState.zebras) z.eatUntil = z.happyUntil = elapsed + 3.8;
+        greetAnimal(nearZebra, "feed_mid", "grass");
+        fx("card");
         const first = logFauna("zebras");
-        tell(first ? "结识草原斑马群「斑斑」！三匹斑马甩着黑白马鬃欢快小跑过来。" : "斑马们咔嚓咔嚓嚼着青草，甩起长尾巴表示友好。");
+        tell(
+          first
+            ? "结识草原斑马群「斑斑」！三匹斑马甩着黑白马鬃欢快小跑过来。"
+            : "斑马们咔嚓咔嚓嚼着青草，甩起长尾巴表示友好。",
+        );
       },
     });
-  const nearSheep = parkState.sheep.find((s) => distance(s.position) < 3.8);
-  if (nearSheep || hypot(state.x + 36, state.z + 68) < 4.2)
+  const nearSheep = nearestFauna(parkState.sheep);
+  if (distance(nearSheep.position) < 3.8 || hypot(state.x + 36, state.z + 68) < 4.2)
     list.push({
-      x: (nearSheep || parkState.sheep[0]).position.x,
-      z: (nearSheep || parkState.sheep[0]).position.z,
+      x: nearSheep.position.x,
+      z: nearSheep.position.z,
       name: "摸摸白栅栏里的云朵绵羊",
       fn: () => {
         parkState.sheep.forEach((s) => (s.happyUntil = elapsed + 3.8));
-        pose("wave", 1.8); fx("bell");
-        const first = logFauna("sheep");
-        tell(first ? "结识白栅栏云朵绵羊群！四只小羊软绵绵地凑过来蹭手心。" : "云朵绵羊咩咩叫着跳起小步，羊毛软得像棉花糖！");
+        panel("白栅栏 · 云朵绵羊", "小羊把蓬松的脑袋凑过来，木栏上挂着一把小木梳。", [
+          [
+            "摸摸软绵绵的额头",
+            () => {
+              greetAnimal(nearSheep, "pet_low");
+              fx("bell");
+              logFauna("sheep");
+              tell("云朵绵羊眯起眼蹭蹭手心。");
+            },
+          ],
+          [
+            "给云朵绵羊梳毛",
+            () => {
+              greetAnimal(nearSheep, "brush", "brush");
+              fx("bell");
+              logFauna("sheep");
+              tell("小羊随着木梳左右轻晃，羊毛软得像棉花糖！");
+            },
+          ],
+        ]);
       },
     });
   if (distance(deer.position) < 4.4 || distance(parkState.doe.position) < 4.4)
     list.push({
-      x: deer.position.x, z: deer.position.z, name: "喂红枫林梅花鹿家族",
+      x: deer.position.x,
+      z: deer.position.z,
+      name: "喂红枫林梅花鹿家族",
       fn: () => {
-        deer.happyUntil = parkState.doe.happyUntil = parkState.fawn.happyUntil = parkState.fawn2.happyUntil = elapsed + 3.8;
-        pose("wave", 1.8); fx("card");
+        for (const animal of [deer, parkState.doe, parkState.fawn, parkState.fawn2])
+          animal.eatUntil = animal.happyUntil = elapsed + 3.8;
+        greetAnimal(nearestFauna([deer, parkState.doe]), "feed_mid", "carrot");
+        fx("card");
         const first = logFauna("taitai");
-        tell(first ? "结识秋枫林梅花鹿家族「苔苔与小鹿」！一家四口优雅地鞠躬点头。" : "大鹿和小鹿们温柔点头致谢，三色红枫沙沙作响。");
+        tell(
+          first
+            ? "结识秋枫林梅花鹿家族「苔苔与小鹿」！一家四口优雅地鞠躬点头。"
+            : "大鹿和小鹿们温柔点头致谢，三色红枫沙沙作响。",
+        );
       },
     });
   if (distance(kiwi.position) < 3.5 || distance(parkState.kiwi2.position) < 3.5)
     list.push({
-      x: kiwi.position.x, z: kiwi.position.z, name: "喂奇异鸟毛猕猴",
+      x: kiwi.position.x,
+      z: kiwi.position.z,
+      name: "喂奇异鸟毛猕猴",
       fn: () => {
         kiwi.happyUntil = parkState.kiwi2.happyUntil = elapsed + 3.6;
-        pose("wave", 1.8); fx("bell");
-        const first = logFauna("kiwi");
-        tell(first ? "结识新西兰奇异鸟「毛猕猴」一对！圆滚滚的它们嗒嗒啄食还吹起清脆口哨！" : "两只奇异鸟摇着圆身子，欢快啄起苔藓虫干。");
+        const bird = nearestFauna([kiwi, parkState.kiwi2]);
+        panel("奇异鸟 · 毛猕猴", "细长的喙在苔藓间点了点，像在跟你打招呼。", [
+          [
+            "喂一口苹果",
+            () => {
+              greetAnimal(bird, "feed_low", "apple");
+              logFauna("kiwi");
+              fx("bell");
+              tell("毛猕猴嗒嗒啄起苹果，吹了声清脆的口哨。");
+            },
+          ],
+          [
+            "轻轻摸摸绒毛",
+            () => {
+              greetAnimal(bird, "pet_low");
+              logFauna("kiwi");
+              fx("bell");
+              tell("毛猕猴歪了歪脑袋。");
+            },
+          ],
+        ]);
       },
     });
   // 4. 定点展区互动（长颈鹿天空栈道、兔丘、水豚温泉、海獭、荷塘鸭、白鹭、火烈鸟、鸭嘴兽、企鹅、熊猫、小熊猫、狐猴、猫头鹰）
   const fixedSpots = [
-    [-68, 66.8, 7.8, "喂长颈鹿 · 高高与伙伴", () => {
-      parkState.giraffes.forEach((g) => (g.happyUntil = elapsed + 4));
-      const onDeck = oasisSkywalkY(state.x, state.z) > 2.0;
-      pose("wave", 2); fx("card");
-      const first = logFauna("gaogao");
-      tell(onDeck
-        ? (first ? "站在 3.2 米天空栈道与长颈鹿「高高」四目平视！三只长颈鹿温柔探过长脖子。" : "高高和伙伴从金合欢树间探过长脖子，温柔吃掉嫩树叶！")
-        : "走上旁边 3.2 米天空木栈道，就能和长颈鹿高高面对面平视哦！");
-    }],
-    [-46, -43.5, 5.6, "喂三叶草兔丘的五只垂耳兔", () => {
-      parkState.rabbitHappy = elapsed + 3.8; pose("wave", 1.8); fx("bell");
-      const first = logFauna("rabbits");
-      tell(first ? "结识五只垂耳兔！它们从霍比特圆木门旁齐刷刷竖起耳朵蹦过来。" : "五只小兔子啃着胡萝卜，小尾巴一抖一抖。");
-    }],
-    [44, 41.5, 6.8, "摸摸阶梯温泉水豚一家", () => {
-      parkState.capys.forEach(([c]) => (c.happyUntil = elapsed + 3.6)); pose("wave", 1.8); fx("card");
-      const first = logFauna("youdun");
-      tell(first ? "结识水豚一家四口「柚墩墩」！泡在竹筒流水双层石池里稳如泰山。" : "四只大小水豚眯眼点头，头顶的柚子和橘子纹丝不动。");
-    }],
-    [16, 17, 5.8, "递贝壳给湿地海獭敲敲", () => {
-      parkState.otter.happyUntil = parkState.otter2.happyUntil = elapsed + 4.2; pose("wave", 1.8); fx("bell");
-      const first = logFauna("qiaoqiao");
-      tell(first ? "结识湿地海獭伴侣「敲敲」！它们翻身仰躺，把贝壳放在肚皮上叮当敲响！" : "两只海獭在浮木湾仰泳拍肚皮，敲出清脆节拍。");
-    }],
-    [0, 0, 5.6, "在湖心亭喂荷塘小鸭与锦鲤 / 看手账", () => {
-      pose("wave", 1.8); fx("bell"); logFauna("ducks");
-      panel("白鹭湿地湖心亭", "四面都是 60 米宽阔的碧绿湖水、垂柳沙洲与成群锦鲤，微风阵阵，可以静坐看白鹭盘旋或翻看生物手账。", [
-        ["撒一把谷粒喂荷塘小鸭与锦鲤", () => { fx("card"); tell("六只小鸭嘎嘎游到木栈桥下，水底红白锦鲤也争相涌来翻起银色水花！"); exit(); }],
-        ["观察芦苇沙洲上的湿地白鹭", () => {
-          parkState.egrets.forEach(([eg]) => (eg.happyUntil = elapsed + 4.2));
+    [
+      -68,
+      66.8,
+      7.8,
+      "喂长颈鹿 · 高高与伙伴",
+      () => {
+        const onDeck = oasisSkywalkY(state.x, state.z) > 2.0;
+        for (const g of parkState.giraffes) g.eatUntil = g.happyUntil = elapsed + 4;
+        greetAnimal(giraffe, "feed_high", "leaf", 3.9);
+        fx("card");
+        const first = logFauna("gaogao");
+        tell(
+          onDeck
+            ? first
+              ? "站在 3.2 米天空栈道与长颈鹿「高高」四目平视！三只长颈鹿温柔探过长脖子。"
+              : "高高和伙伴从金合欢树间探过长脖子，温柔吃掉嫩树叶！"
+            : "走上旁边 3.2 米天空木栈道，就能和长颈鹿高高面对面平视哦！",
+        );
+      },
+    ],
+    [
+      -46,
+      -43.5,
+      5.6,
+      "喂三叶草兔丘的五只垂耳兔",
+      () => {
+        const cuddle = (feed) => {
+          parkState.rabbitHappy = elapsed + 3.8;
+          for (const [r] of parkState.rabbits) r.happyUntil = parkState.rabbitHappy;
+          greetAnimal(nearestFauna(parkState.rabbits), feed ? "feed_low" : "pet_low", feed ? "carrot" : null);
           fx("bell");
-          const first = logFauna("egrets");
-          tell(first ? "点亮「湿地白鹭群」手账！雪白鹭鸟在芦苇小洲上优雅展翅，天空也有白鹭盘旋。" : "雪白鹭鸟舒展双翼掠过睡莲湖面，格外清幽治愈。");
-          exit();
-        }],
-        ["打开《柚灯生物手账》", faunaBook],
-        ["买动物零食（甜苹果/胡萝卜条）", () => market("绿洲补给亭", 0, 24, ["甜苹果", 4], ["胡萝卜条", 3])],
-      ]);
-    }],
-    [62, 44, 7.8, "喂红树滩七只火烈鸟看起舞", () => {
-      parkState.flamingos.forEach(([f]) => (f.happyUntil = elapsed + 4)); pose("wave", 2); fx("card");
-      const first = logFauna("flamingos");
-      tell(first ? "结识七只粉红火烈鸟！它们在红树浅滩同步展开粉色双翼翩翩起舞。" : "七只火烈鸟齐刷刷抖开粉色羽毛，像一片绯红的云。");
-    }],
-    [46, 72.5, 6.2, "在拱桥边找澳洲鸭嘴兽伴侣", () => {
-      parkState.platypus.happyUntil = parkState.platypus2.happyUntil = elapsed + 4; pose("wave", 1.8); fx("bell");
-      const first = logFauna("pingping");
-      tell(first ? "结识澳洲鸭嘴兽伴侣「平平与安安」！它们在拱桥清溪里翻身仰泳溅起水花。" : "两只鸭嘴兽晃着宽扁鸭嘴，在鹅卵石清溪里悠闲追逐。");
-    }],
-    [82, 74, 8.2, "抛小银鱼给冰洞企鹅家族", () => {
-      parkState.penguins.forEach(([pg]) => (pg.happyUntil = elapsed + 4.2));
-      parkState.penguinSlide = elapsed; pose("wave", 2); fx("card");
-      const first = logFauna("penguins");
-      tell(first ? "结识极地冰洞企鹅家族！摇摇拍着翅膀从长冰滑梯哧溜滑进了深蓝海湾！" : "六只企鹅摇摇摆摆接住小银鱼，开心连拍小翅膀。");
-    }],
-    [34, -41.5, 5.8, "递鲜竹笋给大熊猫母子", () => {
-      parkState.panda.happyUntil = parkState.babyPanda.happyUntil = elapsed + 4.2; pose("wave", 2); fx("card");
-      const first = logFauna("tuantuan");
-      tell(first ? "结识翠竹海大熊猫母子「团团与圆圆」！母子俩抱着鲜竹笋幸福打滚！" : "团团和宝宝圆圆在七十多株高竹间咔嚓啃着竹笋，圆耳朵一抖一抖。");
-    }],
-    [52, -41.5, 5.5, "举苹果吸引树冠小熊猫一对", () => {
-      parkState.redPanda.happyUntil = parkState.redPanda2.happyUntil = elapsed + 4; pose("wave", 2); fx("bell");
-      const first = logFauna("hongdou");
-      tell(first ? "结识树冠小熊猫「红豆与栗子」！两只小家伙在木桥上齐刷刷直立讨苹果！" : "红豆和栗子甩着蓬松条纹大尾巴，好奇凑近闻苹果香。");
-    }],
-    [38, -74.5, 5.8, "陪猴面包树狐猴群晒太阳", () => {
-      parkState.lemurs.forEach(([lm]) => (lm.sunUntil = elapsed + 5.5)); pose("sit", 3.5); tickClock(0.25); fx("card");
-      const first = logFauna("tiaotiao");
-      tell(first ? "结识环尾狐猴群「条条」！三只狐猴在猴面包树石台上齐齐盘腿张臂晒太阳！" : "三只狐猴张臂晒着暖阳，黑白环纹长尾巴悠哉轻摇。");
-    }],
-    [88, -31.5, 5.4, "听守望塔猫头鹰咕咕讲趣事", () => {
-      parkState.owl.happyUntil = elapsed + 4.5; fx("bell");
-      const first = logFauna("gugu");
-      tell((first ? "结识守望塔猫头鹰「咕咕」！" : "") + "咕咕眨眨金黄圆眼：全园 20 个物种各自住在不同围栏和生态地形里和平共处，晴夜站上 3.2 米长颈鹿天空栈道还能看流星哦！");
-    }],
+          logFauna("rabbits");
+          tell(feed ? "小兔子啃着胡萝卜，小尾巴一抖一抖。" : "垂耳兔把毛茸茸的小额头贴在你的手上。");
+        };
+        panel("三叶草兔丘", "五只小兔从圆木门旁蹦了过来。", [
+          ["喂垂耳兔胡萝卜", () => cuddle(true)],
+          ["摸摸垂耳兔", () => cuddle(false)],
+        ]);
+      },
+    ],
+    [
+      44,
+      41.5,
+      6.8,
+      "摸摸阶梯温泉水豚一家",
+      () => {
+        const soak = (feed) => {
+          for (const [c] of parkState.capys) c.happyUntil = elapsed + 3.6;
+          greetAnimal(nearestFauna(parkState.capys), feed ? "feed_mid" : "pet_low", feed ? "yuzu" : null);
+          fx("card");
+          logFauna("youdun");
+          tell("四只大小水豚眯眼点头，头顶的柚子和橘子纹丝不动。");
+        };
+        panel("阶梯温泉 · 柚墩墩", "水豚顶着柚子，慢悠悠地抬起头。", [
+          ["摸摸水豚", () => soak(false)],
+          ["递一颗香柚", () => soak(true)],
+        ]);
+      },
+    ],
+    [
+      16,
+      17,
+      5.8,
+      "递贝壳给湿地海獭敲敲",
+      () => {
+        parkState.otter.happyUntil = parkState.otter2.happyUntil = elapsed + 4.2;
+        greetAnimal(nearestFauna([parkState.otter, parkState.otter2]), "toss", "shell");
+        fx("bell");
+        const first = logFauna("qiaoqiao");
+        tell(
+          first
+            ? "结识湿地海獭伴侣「敲敲」！它们翻身仰躺，把贝壳放在肚皮上叮当敲响！"
+            : "两只海獭在浮木湾仰泳拍肚皮，敲出清脆节拍。",
+        );
+      },
+    ],
+    [
+      0,
+      0,
+      5.6,
+      "在湖心亭喂荷塘小鸭与锦鲤 / 看手账",
+      () => {
+        fx("bell");
+        logFauna("ducks");
+        panel(
+          "白鹭湿地湖心亭",
+          "四面都是 60 米宽阔的碧绿湖水、垂柳沙洲与成群锦鲤，微风阵阵，可以静坐看白鹭盘旋或翻看生物手账。",
+          [
+            [
+              "撒一把谷粒喂荷塘小鸭与锦鲤",
+              () => {
+                for (const duck of parkState.ducks) duck.happyUntil = duck.eatUntil = elapsed + 4;
+                greetAnimal(nearestFauna(parkState.ducks), "toss", "grain");
+                fx("card");
+                tell("六只小鸭嘎嘎游到木栈桥下，水底红白锦鲤也争相涌来翻起银色水花！");
+                exit();
+              },
+            ],
+            [
+              "观察芦苇沙洲上的湿地白鹭",
+              () => {
+                parkState.egrets.forEach(([eg]) => (eg.happyUntil = elapsed + 4.2));
+                fx("bell");
+                greetAnimal(nearestFauna(parkState.egrets), "idle", null, 4.2);
+                const first = logFauna("egrets");
+                tell(
+                  first
+                    ? "点亮「湿地白鹭群」手账！雪白鹭鸟在芦苇小洲上优雅展翅，天空也有白鹭盘旋。"
+                    : "雪白鹭鸟舒展双翼掠过睡莲湖面，格外清幽治愈。",
+                );
+                exit();
+              },
+            ],
+            ["打开《柚灯生物手账》", faunaBook],
+            ["买动物零食（甜苹果/胡萝卜条）", () => market("绿洲补给亭", 0, 24, ["甜苹果", 4], ["胡萝卜条", 3])],
+          ],
+        );
+      },
+    ],
+    [
+      62,
+      44,
+      7.8,
+      "喂红树滩七只火烈鸟看起舞",
+      () => {
+        parkState.flamingos.forEach(([f]) => (f.happyUntil = elapsed + 4));
+        greetAnimal(nearestFauna(parkState.flamingos), "toss", "shrimp");
+        fx("card");
+        const first = logFauna("flamingos");
+        tell(
+          first
+            ? "结识七只粉红火烈鸟！它们在红树浅滩同步展开粉色双翼翩翩起舞。"
+            : "七只火烈鸟齐刷刷抖开粉色羽毛，像一片绯红的云。",
+        );
+      },
+    ],
+    [
+      46,
+      72.5,
+      6.2,
+      "在拱桥边找澳洲鸭嘴兽伴侣",
+      () => {
+        parkState.platypus.happyUntil = parkState.platypus2.happyUntil = elapsed + 4;
+        greetAnimal(nearestFauna([parkState.platypus, parkState.platypus2]), "pet_low");
+        fx("bell");
+        const first = logFauna("pingping");
+        tell(
+          first
+            ? "结识澳洲鸭嘴兽伴侣「平平与安安」！它们在拱桥清溪里翻身仰泳溅起水花。"
+            : "两只鸭嘴兽晃着宽扁鸭嘴，在鹅卵石清溪里悠闲追逐。",
+        );
+      },
+    ],
+    [
+      82,
+      74,
+      8.2,
+      "抛小银鱼给冰洞企鹅家族",
+      () => {
+        parkState.penguins.forEach(([pg]) => (pg.happyUntil = elapsed + 4.2));
+        parkState.penguinSlide = elapsed;
+        greetAnimal(nearestFauna(parkState.penguins), "toss", "fish");
+        fx("card");
+        const first = logFauna("penguins");
+        tell(
+          first
+            ? "结识极地冰洞企鹅家族！摇摇拍着翅膀从长冰滑梯哧溜滑进了深蓝海湾！"
+            : "六只企鹅摇摇摆摆接住小银鱼，开心连拍小翅膀。",
+        );
+      },
+    ],
+    [
+      34,
+      -41.5,
+      5.8,
+      "递鲜竹笋给大熊猫母子",
+      () => {
+        parkState.panda.happyUntil = parkState.babyPanda.happyUntil = elapsed + 4.2;
+        parkState.babyPanda.eatUntil = elapsed + 4;
+        greetAnimal(parkState.panda, "feed_mid", "bamboo");
+        fx("card");
+        const first = logFauna("tuantuan");
+        tell(
+          first
+            ? "结识翠竹海大熊猫母子「团团与圆圆」！母子俩抱着鲜竹笋幸福打滚！"
+            : "团团和宝宝圆圆在七十多株高竹间咔嚓啃着竹笋，圆耳朵一抖一抖。",
+        );
+      },
+    ],
+    [
+      52,
+      -41.5,
+      5.5,
+      "举苹果吸引树冠小熊猫一对",
+      () => {
+        parkState.redPanda.happyUntil = parkState.redPanda2.happyUntil = elapsed + 4;
+        greetAnimal(nearestFauna([parkState.redPanda, parkState.redPanda2]), "feed_high", "apple");
+        fx("bell");
+        const first = logFauna("hongdou");
+        tell(
+          first
+            ? "结识树冠小熊猫「红豆与栗子」！两只小家伙在木桥上齐刷刷直立讨苹果！"
+            : "红豆和栗子甩着蓬松条纹大尾巴，好奇凑近闻苹果香。",
+        );
+      },
+    ],
+    [
+      38,
+      -74.5,
+      5.8,
+      "陪猴面包树狐猴群晒太阳",
+      () => {
+        parkState.lemurs.forEach(([lm]) => (lm.happyUntil = elapsed + 5.5));
+        greetAnimal(nearestFauna(parkState.lemurs), "sit", null, 5.5);
+        tickClock(0.25);
+        fx("card");
+        const first = logFauna("tiaotiao");
+        tell(
+          first
+            ? "结识环尾狐猴群「条条」！三只狐猴在猴面包树石台上齐齐盘腿张臂晒太阳！"
+            : "三只狐猴张臂晒着暖阳，黑白环纹长尾巴悠哉轻摇。",
+        );
+      },
+    ],
+    [
+      88,
+      -31.5,
+      5.4,
+      "听守望塔猫头鹰咕咕讲趣事",
+      () => {
+        greetAnimal(parkState.owl, "talk", null, 4.5);
+        fx("bell");
+        const first = logFauna("gugu");
+        tell(
+          (first ? "结识守望塔猫头鹰「咕咕」！" : "") +
+            "咕咕眨眨金黄圆眼：全园 20 个物种各自住在不同围栏和生态地形里和平共处，晴夜站上 3.2 米长颈鹿天空栈道还能看流星哦！",
+        );
+      },
+    ],
   ];
   for (const [fx, fz, reach, name, fn] of fixedSpots) {
     if (hypot(state.x - fx, state.z - fz) < reach) list.push({ x: fx, z: fz, name, fn });
   }
   return list;
 }
-
 // ======================== 每帧动画（仅在绿洲可见时更新，全员零抖动平滑步态 + 零 GC 实例化动画） ========================
 function tickPark(dt) {
   if (!parkState || !state.inPark) return;
@@ -2816,12 +3235,8 @@ function tickPark(dt) {
 
   // 1. 西南 · 大象母子（踩踩背 + 小踩紧随妈妈）
   let elOverride = null;
-  if (t < elephant.massageUntil) elOverride = { x: -45.2, z: 54.0, startDist: 0.8, stopDist: 0.45 };
-  else if (rain) elOverride = { x: -48.0, z: 54.0, startDist: 1.2, stopDist: 0.6 };
+  if (rain) elOverride = { x: -48.0, z: 54.0, startDist: 1.2, stopDist: 0.6 };
   const elBlend = stepWander(elephant, 1.15, 1.3, dt, elOverride);
-  if (t < elephant.massageUntil && elBlend < 0.2) {
-    elephant.rotation.y = smoothAngleStep(elephant.rotation.y, atan2(-42 - elephant.position.x, 54 - elephant.position.z), 2.5, dt);
-  }
   elephant.tick(t, elBlend, rain, night, dt);
   const babyElBlend = stepWander(babyElephant, 1.18, 1.6, dt, {
     x: clamp(elephant.position.x - sin(elephant.rotation.y) * 2.8, -45.5, -34.5),
@@ -2832,7 +3247,7 @@ function tickPark(dt) {
   babyElephant.tick(t + 0.6, babyElBlend, rain, night, dt);
 
   // 2. 西南 · 长颈鹿家族 & 草原斑马群
-  giraffes.forEach((g, i) => g.tick(t + i * 1.15, dt));
+  giraffes.forEach((g, i) => g.tick(t + i * 1.15));
   for (let i = 0; i < zebras.length; i++) {
     const zb = zebras[i];
     const zBlend = stepWander(zb, 1.2 + (i === 2 ? 0.12 : 0), 1.65, dt);
@@ -2880,6 +3295,7 @@ function tickPark(dt) {
     const nx = rx + sin(t * 0.35 + ph) * 1.45, nz = rz + cos(t * 0.3 + ph) * 1.25;
     at(r, nx, oasisFootY(nx, nz) + 0.04 + hop * (rabHappy ? 0.24 : 0.06), nz);
     r.rotation.y = smoothAngleStep(r.rotation.y, atan2(cos(t * 0.35 + ph) * 1.45, -sin(t * 0.3 + ph) * 1.25), 2.5, dt);
+    r.tick(t + ph, rabHappy ? .86 : .26);
   }
   for (let i = 0; i < sheep.length; i++) {
     const sh = sheep[i];
@@ -2889,11 +3305,14 @@ function tickPark(dt) {
 
   // 5. 中央湖与东南 · 水豚一家 + 双海獭 + 六只水鸭 + 四只沙洲白鹭 + 七只火烈鸟 + 双鸭嘴兽 + 六只极地企鹅
   capys.forEach(([c], i) => c.tick(t + i * 0.65));
-  for (let i = 0; i < steam.length; i++) {
+  for (let i = 0; i < steam.count; i++) {
     const phase = (t * 0.38 + i * 0.16) % 1;
-    steam[i].position.y = cy0 + 0.52 + phase * 1.15;
-    steam[i].scale.setScalar(0.14 + 0.11 * sin(phase * P));
+    _oasisDummy.position.set(44 + (i - 3) * 1.4, cy0 + 0.52 + phase * 1.15, 48 + sin(i * 1.4) * 1.5);
+    _oasisDummy.scale.setScalar(0.14 + 0.11 * sin(phase * P));
+    _oasisDummy.updateMatrix();
+    steam.setMatrixAt(i, _oasisDummy.matrix);
   }
+  steam.instanceMatrix.needsUpdate = true;
   otter.tick(t);
   otter2.tick(t + 1.1);
   for (let i = 0; i < ducks.length; i++) {
@@ -2901,15 +3320,18 @@ function tickPark(dt) {
     const rx = 14 + (i % 4) * 3.1, rz = 11 + (i % 4) * 2.1;
     at(ducks[i], cos(ang) * rx, -0.22 + 0.015 * sin(t * 3.5 + i), sin(ang) * rz);
     ducks[i].rotation.y = atan2(-sin(ang) * rx * (i % 2 ? 1 : -1), cos(ang) * rz * (i % 2 ? 1 : -1));
+    ducks[i].tick(t + i);
   }
-  egrets.forEach(([eg, , , , ph]) => eg.tick(t, ph));
-  flamingos.forEach(([f, , , ph]) => f.tick(t, ph));
+  egrets.forEach(([eg, , , , ph]) => eg.tick(t + ph));
+  flamingos.forEach(([f, , , ph]) => f.tick(t + ph));
   const plAng = t * 0.42;
   at(platypus, 46 + cos(plAng) * 3.2, ply0 + 0.16, 78 + sin(plAng) * 2.2);
   platypus.rotation.y = atan2(-sin(plAng) * 3.2, cos(plAng) * 2.2);
   const plAng2 = -t * 0.36 + 2.1;
   at(platypus2, 46 + cos(plAng2) * 2.4, ply0 + 0.16, 78 + sin(plAng2) * 1.8);
   platypus2.rotation.y = atan2(sin(plAng2) * 2.4, -cos(plAng2) * 1.8);
+  platypus.tick(t);
+  platypus2.tick(t + 1.17);
   const slideAge = t - parkState.penguinSlide;
   if (slideAge >= 0 && slideAge < 2.6) {
     const sp = min(1, slideAge / 1.3);
@@ -2923,14 +3345,14 @@ function tickPark(dt) {
   const swAng = t * 0.45;
   at(penguins[5][0], 80.5 + cos(swAng) * 3.6, pgy0 + 0.12, 81.5 + sin(swAng) * 3.2);
   penguins[5][0].rotation.y = atan2(-sin(swAng) * 3.6, cos(swAng) * 3.2);
-  penguins.forEach(([pg, , , , ph]) => pg.tick(t, ph));
+  penguins.forEach(([pg, , , , ph]) => pg.tick(t + ph));
 
   // 6. 东北 · 熊猫母子 + 双小熊猫 + 狐猴三人组 + 梅花鹿四口之家 + 双奇异鸟 + 猫头鹰
   panda.tick(t);
   babyPanda.tick(t + 1.2);
-  redPanda.tick(t, dt);
-  redPanda2.tick(t + 0.9, dt);
-  lemurs.forEach(([lm], i) => lm.tick(t + i * 0.5, dt));
+  redPanda.tick(t);
+  redPanda2.tick(t + 0.9);
+  lemurs.forEach(([lm], i) => lm.tick(t + i * 0.5));
   const deerBlend = stepWander(deer, 1.05, 1.35, dt);
   deer.tick(t, deerBlend, dt);
   const doeBlend = stepWander(doe, 1.0, 1.35, dt);
@@ -2951,7 +3373,8 @@ function tickPark(dt) {
   fawn2.tick(t + 1.2, fawn2Blend, dt);
   kiwi.tick(t, stepWander(kiwi, 0.95, 1.8, dt), dt);
   kiwi2.tick(t + 0.9, stepWander(kiwi2, 0.9, 1.8, dt), dt);
-  owl.tick(t, night);
+  owl.tick(t, 0, false, !night);
+  parkState.updatePads();
 
   // 7. 活态大生态实例化动画：48 条湖底锦鲤 + 36 只花丛蝴蝶 + 10 只高空盘旋白鹭
   for (let i = 0; i < koiData.length; i++) {

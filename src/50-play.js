@@ -206,6 +206,7 @@ const npc = [],
   bike = cycle(outside),
   kitty = cat(outside),
   other = cat(outside);
+kitty.rotation.y=2;
 let loading5=false;
 function save() {
   if(loading5)return;
@@ -226,9 +227,171 @@ function tell(s, t = 3.3) {
   $("toast").hidden = false;
   notice = elapsed + t;
 }
-function pose(name, d = 1.71) {
+const touchPoses = new Set(["pet_low", "feed_low", "feed_mid", "feed_high", "brush", "toss", "massage"]);
+let targeting = null;
+const affection = (() => {
+  const heart = new T.Shape();
+  heart.moveTo(0, -0.52);
+  heart.bezierCurveTo(-0.9, 0.06, -0.4, 0.78, 0, 0.29);
+  heart.bezierCurveTo(0.4, 0.78, 0.9, 0.06, 0, -0.52);
+  const star = new T.Shape();
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 ? 0.155 : 0.61;
+    star[i ? "lineTo" : "moveTo"](cos((i * P) / 4) * r, sin((i * P) / 4) * r);
+  }
+  const pools = [heart, star].map((shape, i) => {
+    const m = new T.MeshBasicMaterial({ color: i ? 0xffe284 : 0xff5572, side: T.DoubleSide });
+    m.onBeforeCompile = curvePlainShader;
+    const inst = new T.InstancedMesh(new T.ShapeGeometry(shape, 8), m, 12);
+    inst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    inst.frustumCulled = false;
+    inst.count = 0;
+    scene.add(inst);
+    return inst;
+  });
+  const motes = Array.from({ length: 24 }, () => ({ end: -1 })),
+    dummy = new T.Object3D();
+  let next = 0;
+  return {
+    burst(anchor, delay) {
+      for (let i = 0; i < 8; i++) {
+        const p = motes[next++ % motes.length];
+        p.anchor = anchor;
+        p.park = state.inPark;
+        p.start = elapsed + delay + i * 0.116;
+        p.end = p.start + 1.27;
+        p.angle = i * 2.4;
+      }
+    },
+    tick() {
+      pools[0].count = pools[1].count = 0;
+      for (let i = 0; i < motes.length; i++) {
+        const p = motes[i];
+        if (elapsed >= p.end || elapsed < p.start || p.park !== state.inPark || state.inRoom || state.inAqua) continue;
+        const u = (elapsed - p.start) / 1.27,
+          pool = pools[i % 2],
+          a = p.anchor;
+        a.head.getWorldPosition(dummy.position);
+        dummy.position.x += cos(p.angle) * (0.145 + u * 0.334);
+        dummy.position.y += a.fh * a.o.scale.y * 0.67 + 0.13 + u * 0.798;
+        dummy.position.z += sin(p.angle) * (0.173 + 0.214 * u);
+        dummy.quaternion.copy(cam.quaternion);
+        dummy.rotateZ(0.27 * sin(p.angle + u * 5));
+        dummy.scale.setScalar((i % 2 ? 0.148 : 0.194) * sin(P * u) ** 0.57);
+        dummy.updateMatrix();
+        pool.setMatrixAt(pool.count++, dummy.matrix);
+      }
+      for (let i = 0; i < 2; i++) {
+        const pool = pools[i];
+        pool.visible = pool.count > 0;
+        if (pool.count) pool.instanceMatrix.needsUpdate = true;
+      }
+    },
+  };
+})();
+function pose(name, d = 1.71, opts = null) {
   gesture = name;
   until = elapsed + d;
+  const physical = touchPoses.has(name);
+  targeting = opts || physical ? { ...opts, name, start: elapsed, end: until, physical } : null;
+  if (opts?.burst?.animal) affection.burst(opts.burst.animal, opts.feedbackAt ?? 0.53);
+}
+function greetAnimal(o, name, prop = null, d = 3.25) {
+  const a = o.animal,
+    p = o.position,
+    dx = p.x - state.x,
+    dz = p.z - state.z;
+  const gap = hypot(dx, dz),
+    angle = gap > 0.01 ? atan2(dx, dz) : state.facing;
+  const toss = name === "toss",
+    groom = name === "brush",
+    massage = name === "massage";
+  const canopy = a.kind === "redPanda",
+    pet = name === "pet_low";
+  const contact = touchPoses.has(name) && !toss && !canopy;
+  // Standoff in metres, including the bowed neck or outstretched trunk.
+  const reach =
+    {
+      elephant: massage ? 2.12 : pet ? 2.65 : 2.84,
+      giraffe: 2.116,
+      zebra: 2.05,
+      deer: 1.79,
+      pig: pet ? 0.94 : 1.193,
+      youpi: pet ? 0.914 : 1.106,
+      alpaca: 0.872,
+      sheep: groom ? 0.833 : 0.959,
+      rabbit: pet ? 0.737 : 0.913,
+      kiwi: pet ? 0.759 : 0.987,
+      panda: 1.249,
+      capy: pet ? 1.015 : 1.389,
+      platypus: 0.934,
+    }[a.kind] ?? 1.12;
+  const approach = contact ? clamp(abs(gap - reach) * 0.264, 0.42, 1.64) : 0.48;
+  d += max(0, approach - 0.69);
+  pose(name, d, {
+    targetX: state.x + sin(angle) * max(gap, 0.1),
+    targetZ: state.z + cos(angle) * max(gap, 0.1),
+    targetY: p.y + a.hy * o.scale.y,
+    prop,
+    burst: o,
+    feedbackAt: toss ? 1.57 : canopy ? 1.86 : approach,
+  });
+  o.petUntil = o.eatUntil = o.brushUntil = o.massageUntil = 0;
+  o.happyUntil = until;
+  o.biteAt = elapsed + (toss ? 1.57 : canopy ? 1.86 : approach * 0.81);
+  if (name === "pet_low") o.petUntil = until;
+  if (groom) o.brushUntil = until;
+  if (massage) o.massageUntil = until;
+  if (name.startsWith("feed_") || (toss && prop !== "shell")) o.eatUntil = until;
+  a.visit = {
+    action: targeting,
+    angle,
+    reach,
+    approach,
+    contact,
+    x: state.x,
+    z: state.z,
+    yaw: o.rotation.y + a.stage.rotation.y,
+    park: state.inPark,
+  };
+}
+// Work in world space until the last step. The parent may turn while following
+// its path, and the same gesture can start anywhere inside a prompt radius.
+function visitHand(a, walk, dt) {
+  const { o, stage, visit: v } = a,
+    action = v.action,
+    p = o.position,
+    yaw = o.rotation.y;
+  if (
+    !v.leave &&
+    (targeting !== action || elapsed >= until || state.inPark !== v.park || hypot(state.x - v.x, state.z - v.z) > 0.3)
+  )
+    v.leave = elapsed;
+  const u = T.MathUtils.smoothstep(elapsed - action.start, 0, v.approach);
+  const blend = u * (v.leave ? 1 - T.MathUtils.smoothstep(elapsed - v.leave, 0, v.approach) : 1);
+  if (v.leave && blend <= 0) {
+    stage.position.set(0, 0, 0);
+    stage.rotation.y = 0;
+    a.visit = null;
+    return walk;
+  }
+  const targetYaw = v.angle + (action.name === "brush" ? P / 2 : P);
+  v.yaw = smoothAngleStep(v.yaw, targetYaw, 5.9, dt);
+  stage.rotation.y = atan2(sin(v.yaw - yaw), cos(v.yaw - yaw)) * (v.leave ? blend : 1);
+  if (!v.contact) return walk;
+  const x = v.x + sin(v.angle) * v.reach,
+    z = v.z + cos(v.angle) * v.reach;
+  const dx = x - p.x,
+    dz = z - p.z,
+    sc = blend / o.scale.x;
+  let floor = p.y;
+  if (v.park) {
+    if (a.kind === "giraffe") floor = oasisTerrain(x, z);
+    else if (a.kind === "capy") floor = oasisFootY(x, z) + 0.092;
+    else floor = oasisFootY(x, z) + 0.038;
+  }
+  stage.position.set((dx * cos(yaw) - dz * sin(yaw)) * sc, (floor - p.y) * sc, (dx * sin(yaw) + dz * cos(yaw)) * sc);
+  return mix(walk, 0, blend) + min(1, hypot(dx, dz)) * sin(blend * P);
 }
 function choose(id) {
   invalidateCamera();
@@ -375,12 +538,17 @@ action(
   true,
 );
 action(-147, -19.89, "摸摸柚皮", () => {
-  pose("wave");
-  kitty.happy = elapsed + 3;
-  mark("摸猫");
-  logFauna("youpi");
-  fx("cat");
-  tell("柚皮眯起眼，咕噜咕噜。");
+  function befriend(feed) {
+    greetAnimal(kitty, feed ? "feed_low" : "pet_low", feed ? "fish" : null);
+    mark("摸猫");
+    logFauna("youpi");
+    fx("cat");
+    tell(feed ? "柚皮低头小口嚼着鱼干，胡须一颤一颤。" : "柚皮拱起背蹭蹭手心，眯着眼咕噜咕噜。");
+  }
+  panel("井巷的橘猫 · 柚皮", "柚皮把尾巴弯成了小问号。门廊的小罐子里还留着它爱吃的鱼干。", [
+    ["蹲下来，挠挠下巴", () => befriend(false)],
+    ["喂柚皮一条小鱼干", () => befriend(true)],
+  ]);
 });
 bench(cell(58.5, 35.8), 58.5, 35.8);
 action(58.5, 35.8, "坐在树下", () => {
@@ -428,17 +596,27 @@ function options() {
     ];
   if (ride) return [{ k: "F", name: "停车", fn: mount }];
   if (seat) return [{ k: "E", name: "起身", fn: rise }];
-  if (state.inRoom && state.roomId)
+  if (state.inRoom && state.roomId) {
+    const [, , , rw, rd] = homes[state.roomId];
+    const s = suites[state.roomId];
+    const floors = s && typeof suiteFloors === "function" ? suiteFloors(s) : [];
+    const nearExit = state.z > rd - 1.32;
+    const nearElev = floors.length > 1 && state.x > rw - 2.95 && state.z < -rd + 2.65;
+    const nearStair = floors.length > 1 && state.x < -rw + 2.95 && state.z < -rd + 3.55;
     return [
       {
         k: "E",
-        name: state.z > homes[state.roomId][4] - 1.32 ? "回到街上" : "看看屋里",
-        fn:
-          state.z > homes[state.roomId][4] - 1.32
-            ? () => enter(false)
-            : houseMenu,
+        name: nearExit
+          ? "回到街上"
+          : nearElev
+            ? "🛗 乘电梯 / 切换楼层"
+            : nearStair
+              ? "🪜 走楼梯 / 切换楼层"
+              : "看看屋里",
+        fn: nearExit ? () => enter(false) : houseMenu,
       },
     ];
+  }
   const transitAction = travel();
   if (aboard || state.layer !== 0)
     return transitAction ? [{ ...transitAction, k: "E" }] : [];
@@ -653,8 +831,20 @@ function step(dt) {
     ? 0.072
     : (state.layer ? levels[state.layer] : footY(state.x, state.z)) + 0.081 + 0;
   at(hero, state.x, h + jump, state.z);
+  const action = elapsed < until && mode === targeting?.name ? targeting : null;
+  if (action && Number.isFinite(action.targetX) && Number.isFinite(action.targetZ)) {
+    if (action.burst?.animal && (action.name === "toss" || action.burst.animal.kind === "redPanda")) {
+      const p = action.burst.position;
+      action.targetX = p.x;
+      action.targetZ = p.z;
+      const a = action.burst.animal;
+      action.targetY = p.y + (a.hy + (a.kind === "redPanda" ? 0.39 : 0)) * action.burst.scale.y;
+    }
+    const facing = atan2(action.targetX - state.x, action.targetZ - state.z);
+    state.facing = smoothAngleStep(state.facing, facing, 7.4, dt);
+  }
   hero.rotation.y = state.facing;
-  hero.act(elapsed, d, dt, mode);
+  hero.act(elapsed, d, dt, mode, action);
   if (!state.inRoom && !state.inPark && !state.inAqua) {
     bike.visible = true;
     let a = ride ? state : state.bike || rack;
@@ -684,12 +874,13 @@ function world(dt) {
   neighbourhoodSound();
   if (inWorld) {
     if (!state.item.摸猫 || state.item.摸猫 < 2) at(kitty, -147, 0.08, -19.89);
-    kitty.tick(t * (kitty.happy > t ? 3 : 1));
-    kitty.rotation.y = 2;
+    kitty.tick(t,state.item.摸猫>=2&&distance(kitty.position)>1&&distance(kitty.position)<4.6&&!ride?1:0);
     at(other, 40 + 0.8 * sin(t), 0.09, 103);
-    other.tick(t);
+    other.rotation.y=smoothAngleStep(other.rotation.y,cos(t)>0?P/2:-P/2,4,dt);
+    other.tick(t,abs(cos(t))*.8);
   }
   tickPark(dt);
+  affection.tick();
   if (typeof tickAquariumWorld === "function") tickAquariumWorld(dt);
   if (typeof tickLiving === "function" && inWorld) tickLiving(dt);
   if (typeof tickCozy === "function") tickCozy(dt);

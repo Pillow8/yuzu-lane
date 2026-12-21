@@ -82,6 +82,201 @@ const looks = [
     "替老伴养了一盆薄荷，去河湾复诊前会先到长椅上歇会儿。",
   ],
 ];
+// The grip is a child of the player root. It follows the palm in player
+// space until release, so a thrown treat can keep flying after the arm drops.
+function interactionProps(root) {
+  const grip = group(root),
+    tokens = {},
+    palm = new V(),
+    release = new V();
+  function token(name) {
+    const g = (tokens[name] = group(grip));
+    g.scale.setScalar(0);
+    return g;
+  }
+  for (const fruit of ["apple", "yuzu"]) {
+    const f = token(fruit);
+    sculpt(f, fruit === "apple" ? 0xe64232 : yolk, 0, 0.025, 0, 0.173, 0.165, 0.167);
+    cyl(f, bark, 0, 0.123, 0, 0.016, 0.067).rotation.z = -0.23;
+    sculpt(f, leaf, 0.043, 0.135, 0, 0.058, 0.102, 0.031, "petal").rotation.z = -1.04;
+  }
+  const carrot = token("carrot");
+  taper(carrot, 0xfa7828, [
+    [0, 0.035, -0.064, 0.057],
+    [0, 0.023, 0.041, 0.048],
+    [0, 0.008, 0.213, 0.002],
+  ]);
+  const bamboo = token("bamboo");
+  cyl(bamboo, 0x79a847, 0, 0.076, 0, 0.069, 0.413, 0.84).rotation.x = 0.55;
+  for (let i = -1; i <= 1; i++) {
+    cyl(bamboo, 0xc0cc6c, 0, 0.076 + i * 0.103, i * 0.063, 0.076, 0.023).rotation.x = 0.55;
+    sculpt(carrot, leaf, i * 0.025, 0.058, -0.119, 0.048, 0.169, 0.033, "ear").rotation.x = -1.14;
+  }
+  for (const name of ["leaf", "grass", "bamboo"]) {
+    const plant = tokens[name] || token(name);
+    for (let i = -1; i <= 1; i++) {
+      const stalk = group(plant, 0, name === "bamboo" ? 0.197 : 0, name === "bamboo" ? 0.065 : 0);
+      stalk.rotation.z = i * 0.53;
+      sculpt(
+        stalk,
+        i === 0 ? 0x499648 : 0x8fc94a,
+        0,
+        0.123,
+        0.04,
+        name === "grass" ? 0.054 : 0.106,
+        0.303,
+        0.035,
+        "ear",
+      ).rotation.x = 0.38;
+    }
+  }
+  const bread = token("bread");
+  sculpt(bread, 0xe7a355, 0, 0.044, 0, 0.172, 0.139, 0.216, "pad");
+  for (let i = -1; i <= 1; i++) ball(bread, cream, 0, 0.106 - i * i * 0.012, i * 0.049, 0.103, 0.018, 0.026);
+  const fish = token("fish");
+  sculpt(fish, 0x75b7cb, 0, 0.04, 0, 0.226, 0.11, 0.074, "petal").rotation.z = -P / 2;
+  for (const s of [-1, 1]) {
+    sculpt(fish, sea, -0.115, 0.04 + s * 0.032, 0, 0.069, 0.115, 0.041, "ear").rotation.z = s * 1.023;
+    ball(fish, ink, 0.061, 0.054, s * 0.029, 0.022);
+  }
+  const comb = token("brush");
+  sculpt(comb, oak, 0, 0, 0.051, 0.215, 0.077, 0.167, "pad");
+  sculpt(comb, bark, 0, 0.046, -0.024, 0.089, 0.071, 0.244, "pad").rotation.x = 0.25;
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) cyl(comb, linen, 0.059 * i, -0.054, 0.051 + j * 0.041, 0.04, 0.077);
+  const shell = token("shell");
+  for (let i = -2; i <= 2; i++)
+    sculpt(shell, i % 2 ? peach : linen, i * 0.031, 0.043, 0, 0.069, 0.144, 0.07, "petal").rotation.z = -i * 0.32;
+  const shrimp = token("shrimp");
+  taper(shrimp, 0xff7252, [
+    [0.064, 0.018, 0, 0.025],
+    [-0.039, 0.004, 0, 0.037],
+    [-0.061, 0.098, 0, 0.044],
+    [0.015, 0.14, 0, 0.021],
+    [0.063, 0.121, 0, 0.002],
+  ]);
+  const grain = token("grain");
+  for (let i = 0; i < 9; i++)
+    ball(grain, i % 2 ? yolk : cream, 0.069 * sin(i * 4), 0.049 + 0.034 * sin(i * 2), 0.063 * cos(i * 4), 0.044);
+  let previous = null,
+    flight = null;
+  return (action, hand, weight, age) => {
+    const prop = tokens[action?.prop];
+    if (previous !== prop) {
+      if (previous) previous.scale.setScalar(0);
+      previous = prop;
+    }
+    if (!prop) return;
+    const canopy = action.name === "feed_high" && action.burst?.animal?.kind === "redPanda";
+    const toss = action.name === "toss" || canopy;
+    const u = toss ? clamp((age - (canopy ? 1.04 : 0.81)) / 0.86, 0, 1) : 0;
+    prop.scale.setScalar(weight > 0.12 && u < 1 ? 1 : 0);
+    palm.set(0, -0.243, 0.02);
+    for (let joint = hand; joint !== root; joint = joint.parent) {
+      joint.updateMatrix();
+      palm.applyMatrix4(joint.matrix);
+    }
+    if (!u || flight !== action) {
+      release.copy(palm);
+      flight = action;
+    }
+    grip.position.copy(palm);
+    grip.rotation.set(action.prop === "bamboo" ? 0.37 : 0, action.prop === "fish" && !toss ? -0.76 : 0, 0);
+    if (toss) {
+      const yaw = root.rotation.y;
+      const dx = (action.targetX ?? root.position.x + sin(yaw) * 2) - root.position.x;
+      const dz = (action.targetZ ?? root.position.z + cos(yaw) * 2) - root.position.z;
+      grip.position.set(
+        mix(release.x, dx * cos(yaw) - dz * sin(yaw), u),
+        mix(release.y, (action.targetY ?? root.position.y) - root.position.y, u) +
+          4 * u * (1 - u) * (1.1 + 0.091 * hypot(dx, dz)),
+        mix(release.z, dx * sin(yaw) + dz * cos(yaw), u),
+      );
+      grip.rotation.z = u * TAU;
+    }
+  };
+}
+function physicalPose(action, t, weight, body, head, arms, legs, eyes, mouth) {
+  const mode = action.name,
+    pet = mode === "pet_low",
+    low = pet || mode === "feed_low",
+    high = mode === "feed_high",
+    comb = mode === "brush",
+    toss = mode === "toss",
+    massage = mode === "massage";
+  const stroke = sin(t * 5.84),
+    roll = sin(t * 4.9);
+  const reach = clamp((t - 0.47) * 3.2, 0, 1),
+    recover = clamp((t - 0.87) * 1.8, 0, 1);
+  const species = action.burst?.animal?.kind;
+  const tiny = species === "kiwi" || species === "rabbit" || species === "platypus";
+  const bend = low
+    ? tiny
+      ? 0.607
+      : 0.443
+    : massage
+      ? -0.095
+      : high
+        ? -0.055
+        : toss
+          ? 0.176 * reach
+          : comb
+            ? 0.369
+            : 0.254;
+  const squat = low ? (tiny ? 1.156 : 1) : massage ? 1.872 : comb ? 0.39 : high ? 0.025 : 0.16;
+  body.position.y -= weight * squat * 0.193;
+  body.rotation.x = mix(body.rotation.x, bend + (pet ? 0.043 * stroke : massage ? 0.052 * roll : 0), weight);
+  body.rotation.z += weight * (massage ? 0.109 * roll : comb ? 0.074 * stroke : toss ? 0.139 * (1 - reach) : 0.047);
+  head.rotation.x = mix(head.rotation.x, high ? -0.426 : massage ? -0.318 : low ? 0.115 : toss ? -0.181 : 0.048, weight);
+  head.rotation.y *= 1 - weight;
+  head.rotation.z += weight * (massage ? 0.127 * roll : pet ? 0.193 : comb ? 0.126 : 0.074);
+  mouth.scale.y += 0.417 * weight;
+  for (const e of eyes) e.scale.y *= 1 - weight * (massage ? 0.89 : 0.19);
+  for (const [u, l, s, ankle] of legs) {
+    const thigh = massage ? -1.52 : -bend - squat * (1.133 + s * 0.055);
+    const knee = massage ? 0.176 : 1.994 * squat;
+    u.rotation.x = mix(u.rotation.x, thigh, weight);
+    l.rotation.x = mix(l.rotation.x, knee, weight);
+    ankle.rotation.x = massage ? 0 : -(thigh + knee + bend) * weight;
+  }
+  for (const [arm, hand, s] of arms) {
+    const right = s === 1;
+    const petLift = tiny ? 1.13 : species === "sheep" ? 1.824 : 1.696;
+    const feedLift = species === "kiwi" ? 0.287 : tiny ? 0.363 : species === "pig" ? 0.518 : 0.569;
+    let lift = high
+      ? 2.19
+      : low
+        ? pet
+          ? petLift + 0.155 * stroke
+          : feedLift + 0.035 * roll
+        : comb
+          ? (species === "alpaca" ? 1.876 : 1.434) + 0.081 * roll
+          : species === "capy"
+            ? 1.367
+            : 1.8 + 0.052 * roll;
+    let elbow = pet ? 0.174 : comb ? 0.149 : 0.115,
+      across = comb ? 0.417 + 0.457 * stroke : high ? 0.174 : 0.481;
+    if (toss) {
+      lift = -0.574 + reach * 2.864 - recover * 1.63;
+      elbow = 0.54 - 0.49 * reach + 0.16 * recover;
+      across = 0.026 + 0.163 * reach;
+    }
+    if (!right) {
+      lift = high ? 1.154 : low ? 0.348 : comb ? 0.657 : toss ? 1.19 - 0.756 * reach : 1.252;
+      elbow = low ? 0.233 : 0.457;
+      across = low ? 0.059 : 0.264;
+    }
+    if (massage) {
+      lift = 0.628 + s * 0.167 * roll;
+      elbow = 0.614;
+      across = 0.182;
+      arm.position.y += weight * (0.033 + 0.028 * cos(t * 4.9 + s));
+    }
+    arm.rotation.x = mix(arm.rotation.x, -bend - lift, weight);
+    arm.rotation.z = mix(arm.rotation.z, -s * across, weight);
+    hand.rotation.x = mix(hand.rotation.x, -elbow, weight);
+  }
+}
 function citizen(p, id, player = false, customLook = null) {
   portrait = true;
   let o = group(p),
@@ -357,10 +552,11 @@ function citizen(p, id, player = false, customLook = null) {
     rounded(u, tr, 0, -0.083, 0, 0.202, 0.299, 0.246);
     rounded(l, tr, 0, -0.078, 0, 0.179, 0.231, 0.192);
     rounded(l, cream, 0, -0.168, 0, 0.176, 0.079, 0.198);
-    rounded(l, player ? maroon : npcShoe, 0, -0.212, 0.057, 0.209, 0.143, 0.336);
-    rounded(l, linen, 0, -0.266, 0.058, 0.222, 0.054, 0.337);
-    ball(l, cream, 0, -0.168, 0.134, 0.13, 0.027, 0.074);
-    legs.push([u, l, s]);
+    const ankle=group(l,0,-.168,0);
+    rounded(ankle, player ? maroon : npcShoe, 0, -.044, 0.057, 0.209, 0.143, 0.336);
+    rounded(ankle, linen, 0, -.098, 0.058, 0.222, 0.054, 0.337);
+    ball(ankle, cream, 0, 0, 0.134, 0.13, 0.027, 0.074);
+    legs.push([u, l, s, ankle]);
   }
   // All articulated tokens use cached geometry. Fold unused hand props to zero scale.
   if (!isTee) {
@@ -381,11 +577,12 @@ function citizen(p, id, player = false, customLook = null) {
   cyl(sip,cream,.13,.1,0,.17,.215,1.08);cyl(sip,bark,.13,.205,0,.15,.025)
   rod(sweep,bark,[.19,.25,0],[.42,-.63,.31],.044)
   rounded(sweep,yolk,.42,-.69,.31,.345,.208,.17)
+  const hold = player ? interactionProps(o) : null;
   let phase = id * 11,
     amp = 0;
   if (customLook?.scaleH) o.scale.set(1, customLook.scaleH, 1);
   let foot = shade(o, 0, 0, 1.16, 0.832, 0.023);
-  o.act = (time, step, dt, mode = "idle") => {
+  o.act = (time, step, dt, mode = "idle", action = null) => {
     let ride = mode === "bike",
       sit = mode === "sit",
       wave = mode === "wave",
@@ -429,7 +626,8 @@ function citizen(p, id, player = false, customLook = null) {
             : talk
               ? 1.14
               : 1;
-    for (let [u, l, s] of legs) {
+    for (let [u, l, s, ankle] of legs) {
+      ankle.rotation.x=0;
       let a = cos(phase) * s;
       u.rotation.x = sit ? -1.54 : ride ? -1.2 + 0.562 * a : -0.649 * amp * a;
       l.rotation.x = sit
@@ -462,6 +660,13 @@ function citizen(p, id, player = false, customLook = null) {
       head.rotation.x=.28+.057*sin(time*3)
       tool.position.y=.285+(mode==='sip'?.13+.09*sin(time*3):.018*sin(time*3))
       tool.rotation.z=mode==='sweep'?.42*sin(time*4):0
+    }
+    if (hold) {
+      for(const [arm] of arms) arm.position.y=.371;
+      const age=action?time-action.start:0;
+      const weight=action?T.MathUtils.smoothstep(min(age,action.end-time),0,.33):0;
+      if(action?.physical) physicalPose(action,age,weight,body,head,arms,legs,eyes,mouth);
+      hold(action,arms[1][1],weight,age);
     }
     foot.visible = mode !== "jump";
   };
@@ -525,32 +730,255 @@ function cycle(p) {
   o.spin = (d) => wheels.forEach((a) => a.rotateZ(-d / 0.35));
   return o;
 }
-function cat(p) {
-  portrait = true;
-  let o = group(p);
-  ball(o, oak, 0, 0.275, 0, 0.441, 0.409, 0.759);
-  ball(o, cream, 0, 0.356, 0.201, 0.36, 0.367, 0.427);
-  ball(o, oak, 0, 0.539, 0.295, 0.529, 0.44, 0.411);
-  for (let s of [-1, 1]) {
-    cyl(o, oak, s * 0.169, 0.759, 0.285, 0.183, 0.198, 0.05, "clay", 5);
-    ball(o, ink, s * 0.104, 0.564, 0.48, 0.039, 0.056, 0.032);
-    ball(o, cream, s * 0.08, 0.496, 0.476, 0.159, 0.116, 0.074);
-    for (let j of [-1, 1])
-      ball(o, milk, s * 0.146, 0.136, j * 0.227, 0.145, 0.207, 0.181);
-  }
-  ball(o, rose, 0, 0.52, 0.529, 0.044);
-  let tail = group(o, 0, 0.31, -0.299);
-  for (let i = 0; i < 7; i++)
-    ball(
-      tail,
-      i < 5 ? oak : cream,
-      0.071 * sin(i * 0.71),
-      0.072 * i,
-      -i * 0.047,
-      0.147,
+// Animal axes: +Z faces the player. Only groups are animated, so the clay
+// surfaces below can share one rigid skin, even for whiskers and eyelids.
+const furInk = 0x392831,
+  peach = 0xf09b89;
+function faunaRig(parent, kind, coat, y, w, h, d, hy, hz, fw, fh, fd, upright = false, detail = 20) {
+  const o = group(parent),
+    body = group(o, 0, y),
+    neck = group(body, 0, 0, hz * 0.61);
+  const head = group(neck, 0, hy - y, hz * 0.39),
+    face = group(head);
+  face.scale.set(fw, fh, fd);
+  const torso = sculpt(body, coat, 0, 0, 0, w, h, d, upright ? "pear" : "trunk", detail);
+  const tail = group(body, 0, 0, -d * 0.43);
+  const a = {
+    o,
+    kind,
+    coat,
+    body,
+    neck,
+    head,
+    face,
+    tail,
+    torso,
+    y,
+    w,
+    h,
+    d,
+    hy,
+    hz,
+    fw,
+    fh,
+    fd,
+    eyes: [],
+    ears: [],
+    legs: [],
+    wings: [],
+    height: hy + fh * 0.72,
+    rate: 6,
+  };
+  o.happyUntil = o.petUntil = o.eatUntil = o.brushUntil = o.massageUntil = 0;
+  o.sprayStart = o.bubbleStart = -99;
+  o.animal = a;
+  return a;
+}
+function animalFace(a, col = a.coat, eye = 0.133, spread = 0.218, patch = null) {
+  const f = a.face;
+  sculpt(f, col, 0, 0, 0, 1, 1, 1, "cheek", 22);
+  for (const s of [-1, 1]) {
+    const socket = group(f, s * spread, 0.055, Math.sqrt(0.485 ** 2 - spread ** 2), s * 0.43);
+    if (patch != null) sculpt(socket, patch, 0, 0, -0.02, 0.305, 0.405, 0.123, "petal").rotation.z = -s * 0.55;
+    const eyes = group(socket, 0, 0, patch == null ? 0 : 0.046),
+      lid = group(socket, 0, 0, patch == null ? 0.025 : 0.068);
+    sculpt(eyes, furInk, 0, 0, 0, eye, eye * 1.25, 0.092, "petal", 12);
+    ball(eyes, milk, -eye * 0.14, eye * 0.25, 0.042, eye * 0.32);
+    taper(
+      lid,
+      furInk,
+      [
+        [-eye * 0.65, -0.025, 0, 0.011],
+        [0, 0.04, 0.009, 0.022],
+        [eye * 0.65, -0.025, 0, 0.011],
+      ],
+      7,
     );
-  o.tick = (t) => (tail.rotation.z = sin(t * 3) * 0.61);
-  portrait = false;
-  shade(o, 0, 0, 0.976, 1.51, 0.02);
+    a.eyes.push({ eyes, lid });
+  }
+}
+function animalEars(a, col = a.coat, inner = peach, w = 0.335, h = 0.48, angle = 0.32, x = 0.32, y = 0.32, shape = "ear") {
+  for (const s of [-1, 1]) {
+    const e = group(a.face, s * x, y, -0.055, s * 0.17);
+    e.rotation.z = -s * angle;
+    sculpt(e, col, 0, h * 0.31, 0, w, h, w * 0.53, shape);
+    sculpt(e, inner, 0, h * 0.29, w * 0.141, w * 0.64, h * 0.7, w * 0.31, shape, 12);
+    a.ears.push({ e, s, angle });
+  }
+}
+function muzzle(a, col = cream, nose = furInk, width = 0.54, length = 0.31) {
+  const jaw = group(a.face, 0, -0.143, 0.402);
+  a.jaw = jaw;
+  sculpt(jaw, col, 0, 0, 0, width, 0.37, length);
+  sculpt(jaw, nose, 0, 0.07, length * 0.49, width * 0.31, 0.114, 0.094, "ear", 12).rotation.z = P;
+  for (const s of [-1, 1])
+    taper(
+      jaw,
+      furInk,
+      [
+        [0, 0.041, length * 0.5, 0.011],
+        [s * 0.042, -0.006, length * 0.5, 0.012],
+        [s * 0.108, 0.007, length * 0.455, 0.005],
+      ],
+      6,
+    );
+  return jaw;
+}
+function paws(a, r, foot, hoof = false, legCol = a.coat, spread = 0.275, stride = 0.29) {
+  for (const s of [-1, 1])
+    for (const end of [-1, 1]) {
+      const hip = a.y - a.h * 0.07,
+        l = group(a.o, s * a.w * spread, hip, end * a.d * stride);
+      const pad = min(hip * 0.35, r * 1.13),
+        t = hip - pad * 0.55;
+      taper(
+        l,
+        legCol,
+        [
+          [0, 0.04, 0, r * 1.28],
+          [0, -t * 0.29, -end * r * 0.21, r * 1.09],
+          [0, -t * 0.65, end * r * 0.18, r * 0.73],
+          [0, -t, 0, r * 0.79],
+        ],
+        12,
+      );
+      sculpt(l, foot, 0, -hip + pad * 0.5, r * 0.24, r * 1.94, pad, r * (hoof ? 2 : 2.45), "pad", 12);
+      if (!hoof)
+        for (let i = -1; i <= 1; i++)
+          sculpt(l, foot, i * r * 0.49, -hip + pad * 0.37, r * 1.04, r * 0.66, pad * 0.64, r * 0.86, "pad", 8);
+      a.legs.push({ l, ph: s * end, hip, end });
+    }
+}
+function finishFauna(a, scale = 1, variant = "", shadowSize = 1) {
+  const { o, body, neck, head, tail, y, h, kind } = a;
+  o.scale.setScalar(scale);
+  skinAnimal(o, [kind, a.coat, variant].join("/"), a.height);
+  if (shadowSize) shade(o, 0, 0, a.w * 1.95 * shadowSize, a.d * 1.86 * shadowSize, 0.018);
+  // Offset only the display while approaching a hand. AI and authored paths
+  // keep their original coordinates and resume without accumulating drift.
+  const stage = (a.stage = group(o));
+  for (const child of o.children.slice()) if (child !== stage) stage.add(child);
+  let joy = 0,
+    eat = 0,
+    pet = 0,
+    groom = 0,
+    rest = 0,
+    phase = 0,
+    prev = 0;
+  const offset = (o.id % 43) * 0.263;
+  o.tick = (t, walk = 0, rain = false, sleep = false) => {
+    const dt = clamp(elapsed - prev, 0.001, 0.08),
+      ease = 1 - Math.exp(-dt * 7);
+    prev = elapsed;
+    if (a.visit) walk = visitHand(a, walk, dt);
+    const active = elapsed < o.happyUntil || elapsed < o.eatUntil || elapsed < o.petUntil || elapsed < o.brushUntil;
+    joy = mix(joy, +active, ease);
+    eat = mix(eat, +(elapsed < o.eatUntil && elapsed >= (o.biteAt || 0)), ease);
+    pet = mix(pet, +(elapsed < o.petUntil), ease);
+    groom = mix(groom, +(elapsed < o.brushUntil), ease);
+    rest = mix(rest, +(sleep && !active && walk < 0.05), ease);
+    const beat = t + offset,
+      breath = sin(beat * 2.55),
+      nibble = sin(beat * 13);
+    const rub = a.visit ? sin((elapsed - a.visit.action.start) * 5.84) : sin(beat * 5);
+    phase += dt * a.rate;
+    body.position.y =
+      y + h * (0.018 * breath + 0.038 * walk * abs(sin(phase)) + 0.069 * pet - 0.14 * rest + 0.041 * groom * rub);
+    body.scale.y = 1 + 0.018 * breath + 0.09 * pet + 0.025 * groom;
+    body.rotation.z = 0.038 * walk * cos(phase) + 0.08 * groom * rub;
+    neck.rotation.x = (a.bow ?? 0.18) * eat + 0.06 * eat * nibble - 0.09 * pet + 0.095 * rest;
+    head.rotation.x =
+      0.045 * sin(beat * 1.7) +
+      eat * ((a.nod ?? 0.24) + 0.085 * nibble) -
+      pet * (0.18 + 0.09 * rub) -
+      0.14 * groom +
+      0.18 * rest;
+    head.rotation.z = 0.042 * sin(beat * 1.43) + (0.18 * pet + 0.14 * groom) * rub;
+    head.rotation.y = (0.15 * sin(beat * 0.96) + 0.06 * sin(beat * 1.7)) * (1 - joy) + 0.105 * pet * rub;
+    head.position.z = a.hz * 0.39 + a.fd * (pet * 0.09 + eat * 0.04);
+    if (a.jaw) a.jaw.position.y = -0.143 + 0.034 * eat * nibble;
+    const blink = clamp((abs((beat % 3.83) - 1.9) - 0.025) * 19, 0.055, 1);
+    for (const { eyes, lid } of a.eyes) {
+      const smile = joy > 0.44 || rest > 0.6;
+      if (smile) eyes.scale.setScalar(0.001);
+      else eyes.scale.set(1, blink, 1);
+      lid.scale.setScalar(smile ? 1 : 0.001);
+      lid.rotation.z = rest > 0.6 ? P : 0;
+    }
+    for (const { e, s, angle } of a.ears) {
+      const twitch = max(0, sin(beat * 1.78 + s)) ** 18;
+      e.rotation.z = -s * (angle + 0.18 * twitch + 0.2 * groom + 0.12 * pet * rub);
+      e.rotation.x = 0.09 * breath + 0.22 * twitch + 0.19 * joy * sin(beat * 7 + s);
+    }
+    for (const { l, ph, hip, end } of a.legs) {
+      const step = sin(phase) * ph;
+      l.rotation.x = walk * 0.43 * step - 0.38 * rest * end;
+      l.position.y = hip + min(0.075, hip * 0.21) * walk * max(0, cos(phase) * ph);
+    }
+    tail.rotation.y = 0.24 * sin(beat * 2.3) + 0.34 * joy * sin(beat * 5.6);
+    tail.rotation.z = 0.14 * sin(beat * 2.7) + 0.22 * pet * rub;
+    for (const { wing, s } of a.wings) wing.rotation.z = s * (0.06 + 0.04 * breath + joy * (0.92 + 0.43 * sin(t * 8)));
+    a.animate?.(beat, joy, eat, pet, groom, rain, dt);
+  };
   return o;
+}
+function cat(p) {
+  const ginger = 0xef9945,
+    marmalade = 0xb85928;
+  const a = faunaRig(p, "youpi", ginger, 0.298, 0.414, 0.39, 0.727, 0.55, 0.286, 0.546, 0.457, 0.461, false, 36);
+  animalFace(a, ginger, 0.155);
+  animalEars(a, ginger, peach, 0.385, 0.47, 0.21);
+  const jaw = muzzle(a, milk, 0xb84c4a, 0.59, 0.26);
+  a.torso.paint = (x, y, z) =>
+    y < -0.085 || z > 0.24 ? milk : y > 0.02 && cos(z * 34 + abs(x) * 5) > 0.5 ? marmalade : null;
+  sculpt(a.body, milk, 0, 0.036, 0.265, 0.325, 0.445, 0.237, "pear").rotation.x = 0.24;
+  for (const s of [-1, 1]) {
+    sculpt(jaw, milk, s * 0.11, -0.006, 0.046, 0.289, 0.205, 0.139);
+    for (let i = 0; i < 3; i++)
+      taper(
+        a.face,
+        bark,
+        [
+          [s * 0.21, -0.145 - i * 0.047, 0.46, 0.008],
+          [s * 0.41, -0.132 - i * 0.061, 0.48, 0.007],
+          [s * 0.69, -0.09 - i * 0.109, 0.43, 0.001],
+        ],
+        5,
+      );
+    for (let i = 0; i < 2; i++)
+      taper(a.face, marmalade, [
+        [s * 0.455, -0.08 - i * 0.088, 0.159, 0.025],
+        [s * 0.415, -0.09 - i * 0.08, 0.275, 0.024],
+        [s * 0.352, -0.12 - i * 0.08, 0.343, 0.003],
+      ]);
+  }
+  for (let i = -1; i <= 1; i++)
+    taper(a.face, marmalade, [
+      [i * 0.134, 0.482, 0.02, 0.034],
+      [i * 0.114, 0.405, 0.269, 0.04],
+      [i * 0.09, 0.235 + abs(i) * 0.066, 0.423 - 0.044 * abs(i), 0.001],
+    ]);
+  paws(a, 0.077, milk);
+  const plume = taper(
+    a.tail,
+    ginger,
+    [
+      [0, 0, 0, 0.075],
+      [0.035, 0.127, -0.189, 0.07],
+      [0.085, 0.393, -0.265, 0.062],
+      [0.15, 0.565, -0.194, 0.058],
+      [0.178, 0.572, -0.108, 0.048],
+      [0.186, 0.54, -0.086, 0],
+    ],
+    12,
+    40,
+  );
+  plume.paint = (x, y, z, i) => (i >= 12 * 30 ? milk : sin((i / 12) * 0.74) > 0.38 ? marmalade : null);
+  a.animate = (t, joy, eat, pet) => {
+    a.tail.rotation.z += 0.35 * sin(t * 2.65) + 0.29 * pet;
+    a.body.position.y += 0.005 * pet * sin(t * 33);
+    a.body.rotation.x = -0.08 * pet + 0.028 * eat;
+  };
+  a.rate = 9;
+  return finishFauna(a);
 }

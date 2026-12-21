@@ -439,7 +439,7 @@ function detail(b) {
         { JP: "こもれび", US: "Cedar Lane", floral: "12 号花房" }[b.key] ||
         b.key) +
         "  " +
-        (b.key && homes.some((h) => h[1] === b.dx) ? "◆" : ""),
+        (homes.some((h) => h[1] === b.dx && h[2] === b.dz) ? "◆" : ""),
       0,
       3.39,
       0.77,

@@ -7,7 +7,7 @@ const homes = [
 const rooms = [],
   collectibles = [],
   flowers = [],
-  roomLamp = new T.PointLight(0xffbf71, 6, 7);
+  roomLamp = new T.PointLight(0xffbf71, 6, 32);
 function furnish() {
   const original = group(inside);
   for (let o of inside.children.slice()) if (o !== original) original.add(o);
@@ -311,9 +311,19 @@ function furnish() {
   );
 }
 function showHome() {
+  if (typeof lastRoomVisited !== "undefined" && lastRoomVisited !== state.roomId) {
+    lastRoomVisited = state.roomId;
+    if (typeof roomFloor !== "undefined") roomFloor = 0;
+    if (state.roomId >= 4 && rooms[state.roomId] && rooms[state.roomId].floor !== 0) {
+      release(rooms[state.roomId].o);
+      rooms[state.roomId] = null;
+    }
+  }
   if (!rooms[state.roomId]) suite(state.roomId);
   rooms.forEach((q, i) => q && (q.o.visible = i === state.roomId));
-  sides = rooms[state.roomId].walls; if(state.inRoom)dress5(state.roomId);
+  sides = rooms[state.roomId].walls;
+  if (state.inRoom && typeof roomFloor !== "undefined" && roomFloor === 0 && state.roomId < 4) dress5(state.roomId);
+  else if (state.inRoom && state.roomId < 13 && rooms[state.roomId]?.floorMeta?.key === "apartment") dress5(state.roomId);
 }
 function gardenMenu() {
   let count = state.plots.filter(Boolean).length;

@@ -228,16 +228,7 @@ function districts() {
                 ["豆乳面包", 5],
               ]
             : null;
-    let p = A.places.find((p) => p.id === b.id);
-    action(b.dx, b.dz, b.title, () =>
-      products
-        ? market(b.title, 6, 22, ...products)
-        : panel(
-            b.title,
-            p.use + "<p>" + stories[A.places.indexOf(p)] + "</p>",
-            [["查看街区", () => survey(A.places.indexOf(p))]],
-          ),
-    );
+    b.streetGoods = products;
   }
   // public and private land
   for (let x of [-62.5, -37.5, -12.5, 12.5, 37.5, 62.5]) {

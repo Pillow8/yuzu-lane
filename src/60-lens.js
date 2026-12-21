@@ -129,7 +129,8 @@ function sunlight() {
       room || state.inAqua ? 0 : state.layer ? levels[state.layer] : state.inPark ? oasisFootY(X, Z) : terrain(X, Z),
       Z,
     );
-    let range = room ? 6.4 : state.inPark || state.inAqua ? 48 : 36;
+    let roomHalf = room && homes[state.roomId] ? max(homes[state.roomId][3], homes[state.roomId][4]) : 4;
+    let range = room ? max(6.4, roomHalf + 3.2) : state.inPark || state.inAqua ? 48 : 36;
     Object.assign(sun.shadow.camera, {
       left: -range,
       right: range,
@@ -447,9 +448,11 @@ function fadeWalls(dt) {
     return;
   }
   const first = activeCamera().mode === 3 && !vista;
+  const curHome = homes[state.roomId];
   for (let i = 0; i < sides.length; i++) {
     const a = sides[i];
-    const show = first || cam.position.x * a.x + cam.position.z * a.z < 1.88;
+    const wallSpan = curHome ? (a.x ? curHome[3] : curHome[4]) : 2.5;
+    const show = first || cam.position.x * a.x + cam.position.z * a.z < max(1.88, wallSpan - 0.55);
     if (!a.fadeMaterials) prepareFade(a, a.o);
     fadeOccluder(a, show ? 1 : 0, sides === lastWalls ? dt : 1);
     const visible = a.coverage !== 0;

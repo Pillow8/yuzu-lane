@@ -420,6 +420,195 @@ function rod(p, c, a, b, d, top = 1, s = "clay") {
   o.quaternion.setFromUnitVectors(new V(0, 1, 0), v.sub(u).normalize());
   return o;
 }
+// Normalized profiles run from sole to crown. Sizes are full extents.
+const clayProfiles = {
+  cheek: [
+    [0, -0.5],
+    [0.28, -0.45],
+    [0.46, -0.28],
+    [0.5, -0.07],
+    [0.47, 0.17],
+    [0.35, 0.39],
+    [0.18, 0.48],
+    [0, 0.5],
+  ],
+  pear: [
+    [0, -0.5],
+    [0.32, -0.46],
+    [0.48, -0.31],
+    [0.5, -0.1],
+    [0.44, 0.14],
+    [0.32, 0.36],
+    [0.14, 0.48],
+    [0, 0.5],
+  ],
+  ear: [
+    [0, -0.5],
+    [0.38, -0.44],
+    [0.5, -0.25],
+    [0.43, 0.04],
+    [0.26, 0.31],
+    [0.1, 0.48],
+    [0, 0.5],
+  ],
+  pad: [
+    [0, -0.5],
+    [0.41, -0.48],
+    [0.5, -0.29],
+    [0.48, 0.08],
+    [0.36, 0.36],
+    [0.18, 0.47],
+    [0, 0.5],
+  ],
+  petal: [
+    [0, -0.5],
+    [0.24, -0.42],
+    [0.47, -0.18],
+    [0.5, 0.04],
+    [0.38, 0.27],
+    [0.16, 0.46],
+    [0, 0.5],
+  ],
+  trunk: [
+    [0, -0.5],
+    [0.29, -0.46],
+    [0.47, -0.34],
+    [0.5, -0.21],
+    [0.47, 0.01],
+    [0.48, 0.23],
+    [0.41, 0.38],
+    [0.23, 0.47],
+    [0, 0.5],
+  ],
+};
+function sculpt(p, c, x, y, z, w, h, d, profile = "cheek", detail = 16) {
+  const geo = memo("lathe/" + profile + "/" + detail, () => {
+    const points = new T.SplineCurve(clayProfiles[profile].map(([r, y]) => new T.Vector2(r, y))).getPoints(detail);
+    for (const pt of points) pt.x = max(0, pt.x);
+    const g = new T.LatheGeometry(points, detail);
+    if (profile === "trunk") {
+      // Round rump, tucked waist, rising brisket. The long axis becomes +Z.
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getY(i);
+        pos.setZ(i, pos.getZ(i) * (1 - 0.025 * cos(u * 10)) - 0.12 * u - 0.06 * sin(6 * u));
+      }
+      g.rotateX(P / 2);
+      g.computeVertexNormals();
+    }
+    return g;
+  });
+  return mesh(p, geo, c, x, y, z, w, h, d);
+}
+// Each knot is [x,y,z,radius]. Match the radius to the path's arc length.
+function taper(p, c, knots, sides = 9, steps = (knots.length - 1) * 4) {
+  const geo = memo("sweep/" + sides + "/" + steps + "/" + knots.join("/"), () => {
+    const path = new T.CatmullRomCurve3(knots.map((k) => new V(k[0], k[1], k[2])));
+    const radii = new T.SplineCurve(knots.map((k, i) => new T.Vector2(i, k[3])));
+    const frames = path.computeFrenetFrames(steps, false),
+      xyz = [],
+      indices = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps,
+        center = path.getPointAt(u);
+      const radius = max(0.00001, radii.getPoint(path.getUtoTmapping(u)).y);
+      for (let j = 0; j < sides; j++) {
+        const a = (j * TAU) / sides,
+          v = center
+            .clone()
+            .addScaledVector(frames.normals[i], radius * cos(a))
+            .addScaledVector(frames.binormals[i], radius * sin(a));
+        xyz.push(v.x, v.y, v.z);
+        if (i) {
+          const b = i * sides + j,
+            n = i * sides + ((j + 1) % sides);
+          indices.push(b - sides, n - sides, b, n - sides, n, b);
+        }
+      }
+    }
+    for (let j = 1; j < sides - 1; j++) {
+      const b = steps * sides;
+      indices.push(0, j + 1, j, b, b + j, b + j + 1);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    return g;
+  });
+  return mesh(p, geo, c, 0, 0, 0, 1, 1, 1);
+}
+
+// Bake each piece into its joint's local space. One draw per animal, with
+// shared vertex buffers but independent joint transforms and blink timing.
+let animalClay;
+function skinAnimal(root, key, height) {
+  const parts = [],
+    joints = [];
+  root.traverse((m) => {
+    if (!m.isMesh) return;
+    parts.push(m);
+    if (!joints.includes(m.parent)) joints.push(m.parent);
+  });
+  const g = memo("fauna/" + key, () => {
+    const pos = [],
+      norm = [],
+      rgb = [],
+      index = [],
+      bones = [],
+      weights = [];
+    const v = new V(),
+      n = new T.Matrix3(),
+      dye = new T.Color();
+    for (const part of parts) {
+      const geo = part.geometry,
+        a = geo.attributes,
+        base = pos.length / 3;
+      const bone = joints.indexOf(part.parent);
+      part.updateMatrix();
+      n.getNormalMatrix(part.matrix);
+      for (let i = 0; i < a.position.count; i++) {
+        v.fromBufferAttribute(a.position, i).applyMatrix4(part.matrix);
+        pos.push(v.x, v.y, v.z);
+        const paint = part.paint?.(v.x, v.y, v.z, i);
+        const col = paint == null ? part.material.color : dye.setHex(paint);
+        rgb.push(col.r, col.g, col.b);
+        v.fromBufferAttribute(a.normal, i).applyNormalMatrix(n);
+        norm.push(v.x, v.y, v.z);
+        bones.push(bone, 0, 0, 0);
+        weights.push(1, 0, 0, 0);
+      }
+      if (geo.index) for (const i of geo.index.array) index.push(base + i);
+      else for (let i = 0; i < a.position.count; i++) index.push(base + i);
+    }
+    const out = new T.BufferGeometry();
+    for (const [k, data] of Object.entries({ position: pos, normal: norm, color: rgb }))
+      out.setAttribute(k, new T.Float32BufferAttribute(data, 3));
+    out.setAttribute("skinIndex", new T.Uint16BufferAttribute(bones, 4));
+    out.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
+    out.setIndex(index);
+    return out;
+  });
+  for (const part of parts) part.removeFromParent();
+  if (!animalClay) {
+    const base = mat("clay");
+    animalClay = base.clone();
+    animalClay.vertexColors = true;
+    animalClay.onBeforeCompile = base.onBeforeCompile;
+    animalClay.customProgramCacheKey = base.customProgramCacheKey;
+  }
+  const skin = new T.SkinnedMesh(g, animalClay);
+  skin.bind(
+    new T.Skeleton(
+      joints,
+      joints.map(() => new T.Matrix4()),
+    ),
+    new T.Matrix4(),
+  );
+  skin.castShadow = skin.receiveShadow = true;
+  skin.boundingSphere = new T.Sphere(new V(0, height * 0.5, 0), max(1, height * 0.85));
+  root.add(skin);
+}
 function brush(w, h, paint) {
   let c = document.createElement("canvas");
   c.width = w;
