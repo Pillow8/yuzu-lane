@@ -411,53 +411,49 @@ function diary(i = state.id) {
     v = p.versions[state.mask],
     b = bios[i],
     m = state.memories[i],
-    q = npc.find((n) => n.id === i).o.position;
+    q = npc.find((n) => n.id === i).o.position,
+    nowLabel = window.journey(i, state.mask, state.time * 60).label,
+    homeName = doors.find((t) => t.id === v.home)?.name || b[1];
+  const pills =
+    '<div class="meta-pills">' +
+    `<span class="pill warm">${p.job}</span>` +
+    `<span class="pill">${b[0]}</span>` +
+    `<span class="pill mint">住在 ${homeName}</span>` +
+    `<span class="pill">此刻 · ${nowLabel}</span>` +
+    "</div>";
+  const quote =
+    '<div class="lead">「' +
+    (m.ties ? b[5] : b[6]) +
+    "」</div>";
+  const rows = [
+    ["平日作息", p.routine],
+    ["生活偏爱", `爱${b[2]}、喜欢${b[3]}，不太喜欢${b[4]}`],
+    [
+      "最近相逢",
+      i === state.id
+        ? "正是此刻漫步的你自己"
+        : zones[zone(q.x, q.z)] + " · " + (m.last ? "上次相见在 " + m.last : "还没打过招呼，路过时不妨挥挥手"),
+    ],
+  ];
+  if (m.asked) rows.push(["小小托付", (m.done ? "已替 ta 捎来 " : "盼你顺路带一份 ") + wish[i]]);
+  if (m.gifts.length) rows.push(["收过心意", m.gifts.join("、")]);
+  if (m.sent.length) rows.push(["往来书信", `已互寄明信片 ${m.sent.length} 次`]);
+  const noteCard =
+    '<div class="note-card">' +
+    rows.map(([k, val]) => `<div class="note-row"><b>${k}</b><span>${val}</span></div>`).join("") +
+    "</div>";
+  const memoryStamp =
+    m.done || m.sent.length || m.days.length > 1
+      ? `<div class="stamp"><b>街坊私藏记忆</b><br>${b[7]}</div>`
+      : "";
   panel(
     "街坊手账 · " + p.name,
-    "<b>" +
-      p.job +
-      "　" +
-      b[0] +
-      "</b><br>" +
-      (doors.find((t) => t.id === v.home)?.name || b[1]) +
-      " · " +
-      p.family +
-      " · " +
-      v.area +
-      " ㎡ · 月租 " +
-      v.rent +
-      " C<br>此刻 · " +
-      window.journey(i, state.mask, state.time * 60).label +
-      " · " +
-      p.routine +
-      "<br>爱好" +
-      b[2] +
-      "，喜欢" +
-      b[3] +
-      "，不喜欢" +
-      b[4] +
-      "。<br>" +
-      (m.ties ? b[5] : "聊聊近况，听听街坊的故事。") +
-      "<br>" +
-      (i === state.id
-        ? "你在这里"
-        : zones[zone(q.x, q.z)] +
-          " · " +
-          (m.last ? "上次相见 " + m.last : "还没打过招呼")) +
-      (m.asked
-        ? "<br>" + (m.done ? "已帮忙捎来" : "想请你带来") + " · " + wish[i]
-        : "") +
-      (m.gifts.length ? "<br>收过 " + m.gifts.join("、") : "") +
-      (m.sent.length ? "<br>已回信 " + m.sent.length + " 次" : "") +
-      (m.done || m.sent.length || m.days.length > 1
-        ? "<p>" + b[7] + "</p>"
-        : ""),
+    pills + quote + noteCard + memoryStamp,
     [
       ...residents.map((a, j) => [a.name + " · " + a.job, () => diary(j)]),
       ["随身袋与回信", () => bag()],
       [
-        "标记当前位置 · " +
-          window.journey(i, state.mask, state.time * 60).label,
+        "标记此刻位置 · " + nowLabel,
         () => pin(p.name, q.x, q.z),
       ],
       ...(i === state.id ? [] : [["换成" + p.name + "漫游", () => choose(i)]]),
@@ -556,49 +552,57 @@ function bag(i = -1) {
         }
       },
     ]);
+  const heldItems = Object.entries(state.item).filter(([k, v]) => v);
+  const bagPills = heldItems.length
+    ? '<div class="meta-pills">' +
+      heldItems.map(([k, v]) => `<span class="pill warm">${k} × ${v}</span>`).join("") +
+      "</div>"
+    : '<div class="lead">口袋轻轻的，装着今日的风声与闲暇。</div>';
+  const notesHtml = Object.entries(state.plots4)
+    .map(
+      ([idx, q]) =>
+        '<p class="stamp"><b>' +
+        serials[idx][0] +
+        "</b><br>" +
+        (q.reply || "等明天清晨，再去街角看看街坊的回音。") +
+        "</p>",
+    )
+    .join("");
+  const mailHtml = state.mail.length
+    ? "<h3>往来邮册</h3>" +
+      state.mail
+        .slice()
+        .reverse()
+        .map(
+          (l) =>
+            '<p class="stamp">' +
+            illustration(patterns.indexOf(l.card)) +
+            "<b>" +
+            l.card +
+            " · " +
+            who(l.i) +
+            "</b><br>" +
+            (l.reply
+              ? [
+                  "纸上的叶子，我拿来做了书签。",
+                  "这辆小车让我想起每天赶的早班。",
+                  "那天桥上的光，真的和你印的一样。",
+                ][patterns.indexOf(l.card)] +
+                " " +
+                bios[l.i][7]
+              : "正在寄送途中 · 第 " + l.due + " 天拆信") +
+            "</p>",
+        )
+        .join("")
+    : "";
   panel(
-    i < 0 ? "随身袋 · 第 " + state.day + " 天" : "赠给" + who(i),
+    i < 0 ? "随身袋 · 第 " + state.day + " 天" : "挑一份心意送给" + who(i),
     i >= 0
-      ? "选一份礼物送出去。"
-      : (Object.entries(state.item)
-          .filter(([k, v]) => v)
-          .map(([k, v]) => k + " × " + v)
-          .join("　") || "口袋轻轻的。") +
-          "<p>点商品享用，或在自己家中陈列。已拍照 " +
-          state.photos.length +
-          " 次。</p>" +
-          Object.entries(state.plots4)
-            .map(
-              ([i, q]) =>
-                '<p class="stamp">' +
-                serials[i][0] +
-                " · " +
-                (q.reply || "明天再来看") +
-                "</p>",
-            )
-            .join("") +
-          "<b>邮册</b>" +
-          state.mail
-            .slice()
-            .reverse()
-            .map(
-              (l) =>
-                '<p class="stamp">' +
-                illustration(patterns.indexOf(l.card)) +
-                l.card +
-                " · " +
-                who(l.i) +
-                "<br>" +
-                (l.reply
-                  ? [
-                      "纸上的叶子，我拿来做了书签。",
-                      "这辆小车让我想起每天赶的早班。",
-                      "那天桥上的光，真的和你印的一样。",
-                    ][patterns.indexOf(l.card)] + bios[l.i][7]
-                  : "投递中 · 第 " + l.due + " 天回信") +
-                "</p>",
-            )
-            .join(""),
+      ? '<div class="lead">从口袋里挑一件合心意的小物，递到 ' + who(i) + " 手里吧。</div>"
+      : bagPills +
+          `<p class="sub-note">点选食物可慢慢享用，旧画报与黑胶可回 16 号陈列。已留影 ${state.photos.length} 张。</p>` +
+          notesHtml +
+          mailHtml,
     opts,
   );
 }

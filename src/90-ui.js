@@ -133,7 +133,7 @@ function sheet(t, html) {
   clearInput();
   save();
   paper.innerHTML =
-    '<button id="done">回去　×</button><small>人间烟火　/　YUZU LANE V</small><h2>' +
+    '<button id="done">回去　×</button><small class="kicker">柚灯里 Ⅴ · 人间烟火</small><h2>' +
     t +
     "</h2>" +
     html;
@@ -168,20 +168,21 @@ function buttons(key, fn) {
 function clockMenu() {
   sheet(
     "这一刻的光",
-    "<p>街上的钟现在是 " +
+    '<div class="lead">此刻是 <b>' +
       clock() +
-      "。选取时刻会留在原地，商店跟随营业时间。</p>" +
+      "</b>。轻轻拨动天色与微风，街巷灯火与小店营业都会随之流转。</div>" +
+      "<h3>天光时刻</h3>" +
       row(
-        ["清晨 06:30", "上午 09:20", "日间 14:00", "黄昏 17:55", "蓝夜 20:15"],
+        ["清晨 06:30", "上午 09:20", "午后 14:00", "晚霞 17:55", "蓝夜 20:15"],
         "hr",
       ) +
-      "<h3>季节 · 默认每七天换季</h3>" +
-      row(["盛夏", "春花", "秋色", "冬青","随日历"], "season", null, state.holdSeason?state.season:4) +
-      "<h3>天气和时间</h3>" +
-      row(["晴朗", "小雨", "雨后", "多云","薄雾"], "rain", null, state.weather) +
-      "<br>" +
+      "<h3>四季流转（每七天自然换季）</h3>" +
+      row(["盛夏", "春花", "秋色", "冬青", "随日历"], "season", null, state.holdSeason ? state.season : 4) +
+      "<h3>天气与时光流速</h3>" +
+      row(["晴朗", "小雨", "雨后", "多云", "薄雾"], "rain", null, state.weather) +
+      '<div style="height:8px"></div>' +
       row(
-        ["暂停时间", "常速", "十倍速", "六十倍速"],
+        ["暂停时光", "常速漫步", "十倍流光", "六十倍快进"],
         "rate",
         null,
         [0, 1, 10, 60].indexOf(paused ? 0 : speed),
@@ -219,15 +220,28 @@ function view(i) {
 function menu() {
   sheet(
     "歇一会儿",
-    "<p>WASD 走路，Shift 跑，空格跳。拖动画面或用方向键转动，滚轮缩放。K 锁视角，V 换视角。Y 灯下议事，I 屋内布置，按 E 互动，F 借还车，骑车时 W 加速、S 刹车、A D 转向。</p>" +
-      (aboard ? "" : row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁俯仰(可左右转) · 解锁 (K)" : "锁定上下俯仰与视角 (K)") + '</button><button id="comfortBtn" class="' + (state.comfort ? "on" : "") + '">' + (state.comfort ? "防晕舒适模式：已开启" : "防晕舒适模式：关闭") + "</button></div>") +
+    '<div class="key-grid">' +
+      '<span class="key-item"><kbd>WASD</kbd> 漫步 / <kbd>Shift</kbd> 轻跑</span>' +
+      '<span class="key-item"><kbd>E</kbd> 推门与互动</span>' +
+      '<span class="key-item"><kbd>F</kbd> 借还单车</span>' +
+      '<span class="key-item"><kbd>V</kbd> / <kbd>K</kbd> 视角与锁定</span>' +
+      '<span class="key-item"><kbd>Y</kbd> 灯下议事</span>' +
+      '<span class="key-item"><kbd>I</kbd> 布置小家</span>' +
+      '</div>' +
+      (aboard ? "" : "<h3>镜头与漫游体验</h3>" + row(cameras, "view", null, state.mode) + '<div class="row" style="margin-top:8px"><button id="lockCam" class="' + (state.camLock ? "on" : "") + '">' + (state.camLock ? "已锁俯仰(可左右转) · 解锁 (K)" : "锁定上下俯仰与视角 (K)") + '</button><button id="comfortBtn" class="' + (state.comfort ? "on" : "") + '">' + (state.comfort ? "防晕舒适模式：已开启" : "防晕舒适模式：关闭") + "</button></div>") +
       '<div class="row" style="margin-top:8px"><button id="curveBtn" aria-pressed="' + state.curveWorld +
       '" class="' + (state.curveWorld ? "on" : "") + '">滚筒地平线：' + (state.curveWorld ? "开" : "关") + "</button></div>" +
-      "<h3>画质</h3>" +
+      "<h3>画面与流畅度</h3>" +
       row(["低", "中", "高"], "q", null, state.quality) +
-      "<br>" +
+      '<div style="height:8px"></div>' +
       row(["节能 30 FPS", "流畅 60 FPS"], "fps", null, state.eco ? 0 : 1) +
-      '<h3>从哪儿开始</h3><p>陆地伙伴 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + ' · 水族馆藏 ' + (state.aquarium || []).length + ' / 10 · 收藏家具 ' + (state.ownedFurn || []).length + ' / 16 · 小柚子精灵 ' + (state.sprites || []).length + ' / 12。</p><div class="row"><button id="wardrobeBtn">👗 自由换装</button><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="aquaBtn">🐟 水族图鉴</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 城市研究</button></div><p>在站牌旁按 E 上下车。X 剖面，N 标记沿途目标。◆ 为可进入室内。</p>',
+      '<h3>我的柚灯纪念册</h3>' +
+      '<div class="meta-pills">' +
+      '<span class="pill mint">🐾 陆地伙伴 ' + Object.values(state.fauna || {}).filter((n) => n > 0).length + ' / ' + faunaMeta.length + '</span>' +
+      '<span class="pill mint">🐟 水族馆藏 ' + (state.aquarium || []).length + ' / 10</span>' +
+      '<span class="pill warm">🪑 家具藏品 ' + (state.ownedFurn || []).length + ' / 16</span>' +
+      '<span class="pill warm">🍊 小柚子精灵 ' + (state.sprites || []).length + ' / 12</span>' +
+      '</div><div class="row"><button id="wardrobeBtn">👗 自由换装</button><button id="slots5">保存与回读</button><button id="nav">N 散步地图</button><button id="fauna">🐾 生物手账</button><button id="aquaBtn">🐟 水族图鉴</button><button id="audio">L 声音</button><button id="return">回家</button><button id="again">回到巷口</button><button id="research">U 街巷风物志</button></div><p class="sub-note">门廊带 ◆ 标记或走近城内建筑大门皆可按 <kbd>E</kbd> 推门进入；按 <kbd>X</kbd> 可看城市地上地下剖面。</p>',
   );
   if ($("wardrobeBtn")) $("wardrobeBtn").onclick = () => openWardrobe(false);
   $("slots5").onclick = slots5;

@@ -399,12 +399,16 @@ function houseMenu() {
   let k = state.roomId;
   panel(
     homes[k][0],
-    [
-      "两只杯子，留给不同的下班时间。",
-      "薄荷枝下压着复诊车票，茶盏还温着。",
-      "上铺的夜班表旁贴着一张手绘的送件地图。",
-      "黑胶唱片背后写着第一次在合租屋听歌的日期。",
-    ][k],
+    '<div class="meta-pills"><span class="pill warm">我的落脚处</span><span class="pill mint">' +
+      (state.light ? "暖灯亮着" : "夜灯已歇") +
+      '</span></div><div class="lead">' +
+      [
+        "两只温润陶杯，留给清晨油墨与傍晚归家的不同时刻。",
+        "薄荷枝下压着泛黄车票，案头清茶还留着余温。",
+        "窗边贴着一张手绘骑行地图，总替晚风留着一道缝隙。",
+        "黑胶唱片封套背面，记着大家挤在沙发听歌的那个夜晚。",
+      ][k] +
+      "</div>",
     [
       [
         state.light ? "关灯" : "开灯",
@@ -446,7 +450,7 @@ function market(title, open, close, ...items) {
     return tell(title + " · " + open + " 至 " + close + " 点营业");
   panel(
     title,
-    open + " — " + close + " 时营业 · 余额 " + state.wallet[state.id] + " C",
+    `<div class="meta-pills"><span class="pill mint">营业 ${open}:00–${close}:00</span><span class="pill warm">随身零钱 ${state.wallet[state.id]} C</span></div><div class="lead">挑一件合心意的小物带回街巷吧。</div>`,
     items.map(([g, c]) => [
       g + " · " + c + " C",
       () => spend(g, c, open, close),

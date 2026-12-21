@@ -121,27 +121,27 @@ function autoBuildingName(b) {
   const place = A.places.find((p) => p.id === b.id);
   const district = place?.name || "柚灯里";
   const kindMap = {
-    shed: "旧港仓储车间",
-    hall: "港湾联合大厂房",
+    shed: "旧港工坊",
+    hall: "港湾老厂",
     office: "写字楼",
-    glass: "玻璃幕墙大厦",
-    lane: "里弄民居楼",
-    mill: "红砖纺织工坊",
-    loft: "创意阁楼工房",
-    flat: "社区公寓楼",
-    cafe: "街角茶咖馆",
+    glass: "晴光大厦",
+    lane: "里弄小楼",
+    mill: "红砖织坊",
+    loft: "阁楼画坊",
+    flat: "社区公寓",
+    cafe: "街角茶咖",
     school: "社区学堂",
-    library: "街区阅览馆",
-    coop: "合作住宅楼",
-    tower: "观景高层公寓",
-    shophouse: "骑楼老商铺",
-    rent: "邻里合租公寓",
+    library: "街区书馆",
+    coop: "邻里小楼",
+    tower: "观景塔楼",
+    shophouse: "骑楼商铺",
+    rent: "暖灯公寓",
     villa: "临水公馆",
-    shop: "街坊小店",
-    clinic: "社区健康站",
-    deck: "组屋架空门厅",
+    shop: "街坊小铺",
+    clinic: "健康驿站",
+    deck: "柱廊门厅",
   };
-  const suffix = kindMap[b.k] || "街区建筑";
+  const suffix = kindMap[b.k] || "小楼";
   return `${district} · ${b.num + 1} 号${suffix}`;
 }
 
@@ -891,18 +891,65 @@ function roomService(k) {
       },
     ]);
   }
+  const poeticNotes = {
+    lane: "窗台落着晚风与淡淡油墨香，书桌、暖灯和刚印好的柚枝明信片都在手边。",
+    shop: "晨光刚照亮门帘，第一炉豆乳面包还带着温热，夜班归来也能恰好赶上。",
+    north: "拉上遮光帘，就能把喧嚣留在巷外；台灯与热茶静静候着夜归的人。",
+    east: "楼下飘着白沙河的潮风，窗台晒着薄荷与柚皮，清晨能望见对岸灯火渐醒。",
+    studio: "推窗便是市集的灯火与香料微香，早起出摊再也不必匆忙赶第一班船。",
+    villa: "黑胶在唱机上缓缓旋转，窗外一整片白沙河水光悄悄落进宽敞的客厅。",
+    strand: "木餐台上总摆着一杯刚试冲好的手冲咖啡，杯边压着清晨第一班渡船的时刻。",
+    court: "书香与饭菜香在同一盏暖灯下汇合，宽敞客厅留足了晚饭后的闲话时光。",
+    commons: "窗边一角专门留给邻里换书，推门便是共享庭院的树影与微风。",
+    west: "不同班次的工装折得整整齐齐，小窗外总能听见码头清晨的汽笛声。",
+    SG: "楼下通透的架空柱廊像一间露天客厅，任外面落雨，楼下依旧从容喝茶。",
+    CN: "穿过安静的门厅上楼，阳台边挤满邻里细心养大的绿萝与月季。",
+    US: "走过洒满阳光的前廊，客厅宽阔敞亮，午后风吹过窗纱轻轻扬起。",
+    JP: "踩上温润的榻榻米，一扇面向窄巷的素窗把整片清净安放在屋里。",
+    cafe: "七点开炉时满街都是黄油与烘焙豆香，临窗坐下正好听电车叮当驶过。",
+    supper: "入夜后串灯次第亮起，鲜橙与暖汤的香气把整条街的晚风都染甜了。",
+    clinic: "阳光穿过绿意盎然的诊室窗台，候诊的片刻也能安心歇上一口气。",
+    library: "高大书架间静得能听见翻页声，窗边放着记录渡口旧事的《两岸之间》。",
+    cargo: "早班开始前货箱码得整齐利落，顺路帮街坊捎一件包裹去巷口便利店吧。",
+    office: "落地窗外云影缓缓游走，泡一杯热茶，顺手替街坊整理半小时的小账单。",
+    print: "老车间留着厚重的木印台，蘸一点暖色油墨，印一张属于今天的滨水明信片。",
+  };
+  const floorMood = {
+    atrium: "挑高中庭里洒满天光，绿树、咖啡香与往来脚步把白昼拉得舒展明快。",
+    office: "窗外城景铺展成一幅浅色画卷，长桌旁偶有键盘轻响与咖啡微香。",
+    sky: "推窗即是整座柚灯里的屋顶、白沙河与远山云影，风在这里格外轻柔。",
+    lobby: "温暖的公共门厅候着归家的人，信箱里或许正躺着一张带着远方风声的明信片。",
+    void_deck: "四面透风的架空层永远替路人留着阴凉与板凳，阵雨落下来也不慌张。",
+    clinic: "淡淡草木气息配着明净阳光，候诊长椅与隔断诊室井然有序。",
+    rehab: "二楼阳光洒在安静的康复榻与药草架上，窗外树影摇曳。",
+    library: "满墙藏书与临窗长桌安静守候，最适合挑一个午后慢慢读完半本书。",
+    archive: "二楼阁楼收着旧地图与泛黄画报，连风翻动书页都放轻了声音。",
+    school_hall: "校园门厅贴满孩子们的涂鸦与晴雨表，下课铃仿佛随时会响起。",
+    classroom: "阳光斜斜照在黑板与木课桌上，空气里留着粉笔灰与青草的记忆。",
+    workshop: "高挑砖墙下回荡着旧日手作的温度，每件器物都带着时间的包浆。",
+    mezzanine: "沿着木梯登上二层夹层，画作、旧样册与窗外厂区风景静静相望。",
+    shop: "柜台后的暖灯一直亮着，推门进来歇歇脚，挑一件带走的小确幸吧。",
+    upstairs_lounge: "二楼临窗雅座比街面更安静三分，捧一杯热饮正好细看楼下行人如织。",
+    villa_living: "穿过温润的木格栅玄关，挑高客厅把窗外日光与水景悉数拥入怀中。",
+    apartment: "玄关隔断轻轻滤去外界喧闹，客厅与卧房各自安然，满屋都是自在的烟火气。",
+  };
   let closed = s.goods && s.open != null && (state.time < s.open || state.time >= s.end);
-  const bInfo = s.building
-    ? `<p style="opacity:.82;font-size:12.5px">当前位置：<strong>${curFl.label}</strong>（建筑体量 ${Math.round(s.building.w)}m × ${Math.round(s.building.d)}m · 共 ${s.building.n} 层）</p>`
-    : "";
+  const pills = ['<div class="meta-pills">'];
+  pills.push(`<span class="pill warm">${curFl.label}</span>`);
+  if (s.building) pills.push(`<span class="pill">共 ${s.building.n} 层</span>`);
+  if (s.goods && s.open != null) {
+    pills.push(
+      `<span class="pill ${closed ? "" : "mint"}">${closed ? "已打烊" : "营业中"} · ${s.open}:00–${s.end}:00</span>`,
+    );
+  }
+  pills.push("</div>");
+  const vignette =
+    (roomFloor === 0 && poeticNotes[s.id]) ||
+    floorMood[curFl.key] ||
+    (s.text || "窗外望得见街坊日常与温柔天色。").replace("按 P", "按 U");
   panel(
     s.name,
-    bInfo +
-      (s.goods && s.open != null
-        ? (closed ? "已打烊 · " : "营业中 · ") + s.open + "–" + s.end + " 时<p>"
-        : "<p>") +
-      (s.text || "").replace("按 P", "按 U") +
-      "</p>",
+    pills.join("") + `<div class="lead">${vignette}</div>`,
     (closed ? items.filter(([lbl]) => lbl.includes("乘电梯") || lbl.includes("走楼梯")) : items).concat(
       k <= 30 ? serving(k, s) : [],
     ),

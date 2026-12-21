@@ -42,7 +42,7 @@ const pockets = [
     133,
     -41,
     "香料铺",
-    "上面的房租又涨了，先跟隔壁合租门前这半张桌子。",
+    "暮色落下来时，门前这半张木桌飘满八角、陈皮与隔壁摊的热茶香。",
     "spice",
     16,
     23,
@@ -54,7 +54,7 @@ const pockets = [
     127,
     105,
     "公用晾架",
-    "谁都不用多付一份烘干钱，雨天就麻烦些。",
+    "晴天里整排白衬衫迎风轻晃，阳光把皂角香晒进了整条河岸。",
     "dry",
     8,
     16,
@@ -155,14 +155,10 @@ function streetNote(j) {
     done = state.visitedStalls[j] === state.day;
   panel(
     name,
-    (active ? text : "木牌翻到了背面。") +
-      "<p>" +
-      start +
-      " – " +
-      end +
-      " 时　" +
-      (state.rain ? "雨中的街坊" : "今天的街坊") +
-      "</p>",
+    `<div class="meta-pills"><span class="pill warm">${start}:00 – ${end}:00</span><span class="pill mint">${state.rain ? "雨中街角" : active ? "此刻正热闹" : "暂歇片刻"}</span></div>` +
+      '<div class="lead">' +
+      (active ? text : "小木牌翻到了背面，街坊们约好了下次再聚。") +
+      "</div>",
     [
       [
         active ? (done ? "再聊几句" : "一起搭把手") : "在手账上记下时间",

@@ -40,33 +40,33 @@ function neighbourPlot(i) {
   if (!q)
     return panel(
       name,
-      who(n) + " · " + text,
+      `<div class="meta-pills"><span class="pill warm">${who(n)} 的来信</span></div><div class="lead">${text}</div>`,
       choices.map((v, k) => [
         v,
         () => {
           state.plots4[i] = { k, day: state.day, by: state.id };
           state.memories[n].proposal = v;
-          tell("明日来看 · " + v);
+          tell("约定好了 · 明早来看「" + v + "」");
         },
       ]),
     );
   if (!q.reply)
-    return panel(name, "已经约好「" + choices[q.k] + "」。等天亮再来吧。");
+    return panel(name, '<div class="lead">已经约好「' + choices[q.k] + "」。等明天清晨天亮，再来听听回音吧。</div>");
   if (!q.thanks)
-    return panel(name, who(n) + " 留的字条 · " + letters[q.k], [
+    return panel(name, `<div class="stamp"><b>${who(n)} 留下的字条</b><br>${letters[q.k]}</div>`, [
       [
-        "把这天记下来",
+        "把这一天夹进手账",
         () => {
           mark(gift);
           q.thanks = true;
           state.memories[n].visits++;
-          tell("收到 " + gift);
+          tell("收下了一份纪念 · " + gift);
         },
       ],
     ]);
   panel(
     name,
-    letters[q.k] + "<p>第 " + q.day + " 天，和" + who(q.by) + "一起决定。</p>",
+    `<div class="stamp">${letters[q.k]}<p class="sub-note">第 ${q.day} 天，和 ${who(q.by)} 一起做出的决定。</p></div>`,
   );
 }
 function nightPost() {
