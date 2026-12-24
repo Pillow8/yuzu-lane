@@ -62,7 +62,148 @@ scene.add(rippleInst);
 const _ripMat = new T.Matrix4(),
   _ripPos = new T.Vector3(),
   _ripQuat = new T.Quaternion(),
-  _ripSc = new T.Vector3();
+  _ripSc = new T.Vector3(),
+  _ripEul = new T.Euler(),
+  _ripCol = new T.Color();
+
+// 动森脚步小粉尘 & 落地/推门弹跳烟云（单批 24 枚零 GC InstancedMesh，仅 +1 DrawCall）
+const PUFF_MAX = 24;
+const puffMat = new T.MeshLambertMaterial({ color: 0xffffff });
+puffMat.onBeforeCompile = curvePlainShader;
+const puffInst = new T.InstancedMesh(
+  memo("cozyPuff", () => new T.SphereGeometry(0.14, 9, 7)),
+  puffMat,
+  PUFF_MAX,
+);
+puffInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+puffInst.frustumCulled = false;
+puffInst.visible = false;
+scene.add(puffInst);
+const puffPool = Array.from({ length: PUFF_MAX }, () => ({
+  life: 0,
+  dur: 0.45,
+  x: 0,
+  y: 0,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  s: 1,
+  col: 0xfff5e0,
+}));
+let puffCursor = 0;
+function spawnPuff(x, y, z, count = 2, spread = 0.24, col = 0xfff5e0, scale = 1) {
+  for (let i = 0; i < count; i++) {
+    const p = puffPool[puffCursor];
+    puffCursor = (puffCursor + 1) % PUFF_MAX;
+    const ang = rand() * TAU;
+    const spd = (0.35 + rand() * 0.65) * spread;
+    p.life = 0.001;
+    p.dur = 0.36 + rand() * 0.22;
+    p.x = x + cos(ang) * 0.1;
+    p.y = y + 0.08 + rand() * 0.06;
+    p.z = z + sin(ang) * 0.1;
+    p.vx = cos(ang) * spd;
+    p.vy = 0.52 + rand() * 0.38;
+    p.vz = sin(ang) * spd;
+    p.s = (0.72 + rand() * 0.56) * scale;
+    p.col = col;
+  }
+}
+
+// 动森四季树梢微风漂浮花瓣 / 蒲公英绒毛 / 秋枫落叶 / 冬日轻雪（单批 36 枚零 GC InstancedMesh，仅 +1 DrawCall）
+const BREEZE_MAX = 36;
+const breezeMat = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide });
+breezeMat.onBeforeCompile = curvePlainShader;
+const breezeInst = new T.InstancedMesh(
+  memo("breezePetal", () => {
+    const g = new T.PlaneGeometry(0.16, 0.11, 2, 1);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i);
+      pos.setZ(i, 0.025 * (px * px * 28 - py * py * 12));
+    }
+    g.computeVertexNormals();
+    return g;
+  }),
+  breezeMat,
+  BREEZE_MAX,
+);
+breezeInst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+breezeInst.frustumCulled = false;
+breezeInst.visible = false;
+scene.add(breezeInst);
+let lastBreezeSeason = -1;
+function updateCozyParticles(dt, openAir, rain) {
+  // 1. 脚步与落地粉尘粒子
+  let activePuffs = 0;
+  for (let i = 0; i < PUFF_MAX; i++) {
+    const p = puffPool[i];
+    if (p.life <= 0) continue;
+    p.life += dt;
+    if (p.life >= p.dur) {
+      p.life = 0;
+      continue;
+    }
+    const u = p.life / p.dur;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt * (1 - u * 0.65);
+    p.z += p.vz * dt;
+    const sc = p.s * sin(u * P) * (1.15 - 0.35 * u);
+    _ripPos.set(p.x, p.y, p.z);
+    _ripQuat.identity();
+    _ripSc.set(sc, sc * 0.85, sc);
+    _ripMat.compose(_ripPos, _ripQuat, _ripSc);
+    puffInst.setMatrixAt(activePuffs, _ripMat);
+    puffInst.setColorAt(activePuffs, _ripCol.setHex(p.col));
+    activePuffs++;
+  }
+  puffInst.count = activePuffs;
+  puffInst.visible = activePuffs > 0;
+  if (activePuffs > 0) {
+    puffInst.instanceMatrix.needsUpdate = true;
+    if (puffInst.instanceColor) puffInst.instanceColor.needsUpdate = true;
+  }
+
+  // 2. 树梢与微风四季漂浮粒子（晴天/多云露天城内与绿洲自动飘落）
+  const showBreeze = openAir && !rain && activeCamera().mode !== 3;
+  breezeInst.visible = showBreeze;
+  if (!showBreeze) return;
+  const cx = aboard ? aboard.x : state.x;
+  const cz = aboard ? aboard.z : state.z;
+  const baseY = state.inPark && typeof oasisFootY === "function" ? oasisFootY(cx, cz) : terrain(cx, cz);
+  const ssn = state.season || 0;
+  if (lastBreezeSeason !== ssn) {
+    lastBreezeSeason = ssn;
+    const pals = [
+      [0xfff8dc, 0xffe8a3, 0xd8f0b8], // 夏：蒲公英白绒与金光花粉
+      [0xffc6d6, 0xffe4ec, 0xf8a7be], // 春：柔和樱粉花瓣
+      [0xf2934b, 0xe86d42, 0xf5c452], // 秋：金橙红枫落叶
+      [0xf5fbff, 0xe4f3ff, 0xffffff], // 冬：轻盈绒雪
+    ][ssn % 4];
+    for (let i = 0; i < BREEZE_MAX; i++) {
+      breezeInst.setColorAt(i, _ripCol.setHex(pals[i % pals.length]));
+    }
+    if (breezeInst.instanceColor) breezeInst.instanceColor.needsUpdate = true;
+  }
+  const t = elapsed;
+  for (let i = 0; i < BREEZE_MAX; i++) {
+    const ph = i * 1.731;
+    const cycle = (t * (0.095 + (i % 5) * 0.012) + ph) % 1;
+    const driftX = cx + sin(i * 13.7 + Math.floor(t * (0.095 + (i % 5) * 0.012) + ph) * 3.1) * 14.5 + sin(t * 0.75 + ph) * 1.4;
+    const driftZ = cz + cos(i * 17.3 + Math.floor(t * (0.095 + (i % 5) * 0.012) + ph) * 2.7) * 14.5 + cos(t * 0.62 + ph) * 1.2;
+    const py = baseY + 0.4 + (1 - cycle) * 6.8 + sin(t * 1.9 + ph) * 0.25;
+    const fade = sin(cycle * P);
+    const sc = (ssn === 0 ? 0.68 : 1.05) * fade;
+    _ripPos.set(driftX, py, driftZ);
+    _ripEul.set(t * 1.4 + ph, t * 1.1 + i, sin(t * 1.8 + ph) * 0.8);
+    _ripQuat.setFromEuler(_ripEul);
+    _ripSc.set(sc, sc, sc);
+    _ripMat.compose(_ripPos, _ripQuat, _ripSc);
+    breezeInst.setMatrixAt(i, _ripMat);
+  }
+  breezeInst.instanceMatrix.needsUpdate = true;
+}
 function life(dt) {
   const t = elapsed,
     hr = state.time,
@@ -113,6 +254,7 @@ function life(dt) {
     heroParasol.rotation.y = hero.rotation.y;
     heroParasol.rotation.z = 0.045 * sin(t * 3.6);
   }
+  updateCozyParticles(dt, openAir, rain);
   for (let n of npc) {
     let i = n.id,
       q = n.o;

@@ -198,6 +198,7 @@ let hero,
   steps = 0,
   vY = 0,
   jump = 0,
+  heroBounce = 0,
   recent = 0,
   lens = null,
   countFrames = 0;
@@ -295,6 +296,7 @@ function pose(name, d = 1.71, opts = null) {
   const physical = touchPoses.has(name);
   targeting = opts || physical ? { ...opts, name, start: elapsed, end: until, physical } : null;
   if (opts?.burst?.animal) affection.burst(opts.burst.animal, opts.feedbackAt ?? 0.53);
+  if (physical || name === "shop" || name === "wave" || name === "work") heroBounce = 0.085;
 }
 function greetAnimal(o, name, prop = null, d = 3.25) {
   const a = o.animal,
@@ -504,6 +506,9 @@ function enter(flag, k = 0) {
   space();
   state.facing = flag ? P : 0;
   locate(flag ? 0 : home[1], flag ? home[4] - 0.69 : home[2]);
+  heroBounce = 0.11;
+  if (typeof spawnPuff === "function")
+    spawnPuff(state.x, flag ? 0.09 : footY(state.x, state.z) + 0.08, state.z, 3, 0.35, 0xfff6dc, 1.05);
   tell(flag ? home[0] + " · R 看看屋里" : "回到" + zones[zone()]);
   save();
 }
@@ -807,6 +812,12 @@ function step(dt) {
     } else {
       note(152 + (rand() - 0.5) * 18, 0.082, 0.145, 2, "triangle", 0, 58);
     }
+    // 奔跑、绿洲草地或雨天漫步时在脚后扬起轻盈卡通小粉尘/水珠
+    if (typeof spawnPuff === "function" && (held.has("ShiftLeft") || held.has("ShiftRight") || ride || wetStep || onGrass)) {
+      const py = state.inRoom ? 0.09 : (state.layer ? levels[state.layer] : footY(state.x, state.z)) + 0.08;
+      const puffCol = wetStep ? 0xd9f5ff : onGrass ? 0xf5f7d8 : 0xfff3d6;
+      spawnPuff(state.x - sin(state.facing) * 0.18, py, state.z - cos(state.facing) * 0.18, ride ? 2 : 1, 0.28, puffCol, ride ? 0.95 : 0.78);
+    }
   }
   if (ride) {
     state.facing = rideYaw + P;
@@ -816,8 +827,24 @@ function step(dt) {
     state.facing += atan2(sin(a), cos(a)) * min(1, dt * 16);
     until = 0;
   }
+  const prevJump = jump;
   jump = max(0, jump + dt * vY);
   vY = jump ? vY - dt * 12 : 0;
+  // 起跳拉伸、落地柔软回弹（动森 Squash & Stretch 触感）
+  if (prevJump === 0 && jump > 0) {
+    heroBounce = -0.15;
+    if (typeof spawnPuff === "function")
+      spawnPuff(state.x, state.inRoom ? 0.09 : footY(state.x, state.z) + 0.08, state.z, 3, 0.42, 0xfff6dc, 1.05);
+  } else if (prevJump > 0 && jump === 0) {
+    heroBounce = 0.16;
+    if (typeof spawnPuff === "function")
+      spawnPuff(state.x, state.inRoom ? 0.09 : footY(state.x, state.z) + 0.08, state.z, 4, 0.55, state.weather === 1 ? 0xd9f5ff : 0xfff4d4, 1.12);
+  }
+  heroBounce *= Math.exp(-dt * 11.5);
+  if (abs(heroBounce) < 0.002) heroBounce = 0;
+  const sy = 1 - heroBounce;
+  const sxz = 1 + heroBounce * 0.55;
+  hero.scale.set(sxz, sy, sxz);
   let mode = ride
     ? "bike"
     : seat
