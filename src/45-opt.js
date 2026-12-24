@@ -13,7 +13,7 @@ function streamRig(root) {
       let inst = new T.InstancedMesh(
         o.geometry,
         mat(style),
-        style === "felt" ? 150 : 512,
+        style === "felt" ? 360 : 1200,
       );
       inst.instanceMatrix.setUsage(T.DynamicDrawUsage);
       inst.frustumCulled = false;

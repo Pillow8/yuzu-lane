@@ -1,7 +1,7 @@
 const crowns = [];
-// Dimpled broadleaf clusters, leaf blades curved along the central vein.
-const tuft = new T.SphereGeometry(0.5, 10, 6),
-  blade = new T.SphereGeometry(0.5, 6, 4);
+// Plump, silky Animal Crossing-style cloud-pillow canopy clusters & smooth curved leaves.
+const tuft = new T.SphereGeometry(0.5, 16, 12),
+  blade = new T.SphereGeometry(0.5, 8, 6);
 for (let g of [tuft, blade]) {
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -9,12 +9,15 @@ for (let g of [tuft, blade]) {
       y = p.getY(i),
       z = p.getZ(i);
     if (g === tuft) {
-      let f =
+      let billow =
         1 +
-        0.084 * sin(x * 17 + z * 6) * cos(y * 8 - z * 14) +
-        0.049 * sin(z * 17 + x * 6);
-      p.setXYZ(i, x * f * (1 - 0.27 * y), y * f, z * f * (1 - 0.27 * y));
-    } else p.setXYZ(i, x, y + 1.24 * x * x - 0.43 * abs(z), z * (1 - 1.18 * x));
+        0.055 * sin(x * 11 + z * 5) * cos(y * 7 - z * 9) +
+        0.036 * cos(z * 12 - x * 6);
+      // Soft flat-bottom cloud silhouette that pillows gracefully on top
+      let py = y < 0 ? y * 0.82 : y * 1.04;
+      let widen = 1 + 0.14 * (1 - abs(y) * 1.6);
+      p.setXYZ(i, x * billow * widen, py * billow, z * billow * widen);
+    } else p.setXYZ(i, x, y + 0.85 * x * x - 0.35 * abs(z), z * (1 - 0.9 * x));
   }
   g.computeVertexNormals();
 }
@@ -24,19 +27,33 @@ function tree(p,x,z,h,style=0){
  crowns.push({a,x,z,h});kiln(a)
 }
 function bush(p, x, z, w) {
-  for (let i = 0; i < 6; i++) {
-    let a = i * 2.4;
-    ball(
+  // 动森饱满云朵灌木：底层深绿托底 + 顶层嫩绿膨圆云团 + 零星淡粉/奶黄小花点缀
+  const cols = [0x4c9452, 0x3b8352, 0x76ad4c, 0x5ca156];
+  mesh(p, tuft, 0x3f844e, x, 0.27 * w, z, 0.96 * w, 0.72 * w, 0.92 * w, "canopy");
+  for (let i = 0; i < 5; i++) {
+    let a = i * 1.26 + x * 0.7;
+    mesh(
       p,
-      pick([0x5b9a58, 0x398253, 0x87af4e]),
-      x + cos(a) * w * 0.27,
-      0.24 * w,
+      tuft,
+      cols[i % cols.length],
+      x + cos(a) * w * 0.28,
+      (0.24 + (i % 2) * 0.08) * w,
       z + sin(a) * w * 0.28,
-      0.58 * w,
-      (0.64 + jitter(0.25)) * w,
-      0.56 * w,
-      "grass",
+      0.62 * w,
+      (0.54 + (i % 2) * 0.14) * w,
+      0.6 * w,
+      "canopy",
     );
+    if (i % 2 === 0) {
+      ball(
+        p,
+        [rose, cream, yolk][(i + Math.abs(Math.round(x))) % 3],
+        x + cos(a + 0.35) * w * 0.44,
+        0.38 * w,
+        z + sin(a + 0.35) * w * 0.44,
+        0.13 * w,
+      );
+    }
   }
 }
 function garden(p, x, z, w, d, n) {
@@ -103,31 +120,66 @@ function fence(p, x, z, l, dir = 0) {
   );
 }
 function lightPost(p, x, z) {
-  cyl(p, ink, x, 1.29, z, 0.128, 2.58, 0.8);
-  cyl(p, teal, x, 0.343, z, 0.328, 0.623, 0.599);
-  lamp(p, x, 2.69, z, 0.448);
-  ball(p, yolk, x, 3.125, z, 0.139);
+  // 动森童话风弯臂铁艺柚子路灯（弧形底座 + 雕花灯柱 + 优雅弯颈 + 柚叶灯帽）
+  const g = group(p, x, 0, z);
+  sculpt(g, teal, 0, 0.28, 0, 0.42, 0.56, 0.42, "pear", 12);
+  cyl(g, ink, 0, 0.56, 0, 0.24, 0.09, 0.85, "steel", 12);
+  cyl(g, ink, 0, 1.56, 0, 0.115, 2.1, 0.78, "steel", 12);
+  ring(g, yolk, 0, 2.44, 0, 0.085, 0.022, true);
+  taper(
+    g,
+    ink,
+    [
+      [0, 2.42, 0, 0.048],
+      [0.08, 2.74, 0, 0.042],
+      [0.34, 2.94, 0, 0.036],
+      [0.52, 2.78, 0, 0.028],
+    ],
+    8,
+    10,
+  );
+  // 精致柚子小灯笼与顶盖
+  cyl(g, teal, 0.52, 2.66, 0, 0.34, 0.08, 0.45, "glaze", 12);
+  lamp(g, 0.52, 2.44, 0, 0.42);
+  ball(g, leaf, 0.57, 2.74, 0, 0.14, 0.06, 0.09).rotation.z = 0.45;
   block(x, z, 0.24, 0.24);
 }
 function bench(p, x, z) {
+  // 动森圆润弧背公园木长椅（温润曲木板条 + 铁艺弧形扶手 + 圆角脚垫）
+  const g = group(p, x, 0, z);
   for (let i = -1; i < 2; i++)
-    box(p, oak, x, 0.516, z + 0.196 * i, 2.26, 0.129, 0.177, 0.04, "wood");
-  for (let i = 0; i < 2; i++)
-    box(
-      p,
-      oak,
-      x,
-      0.79 + i * 0.211,
-      z - 0.302,
-      2.26,
-      0.189,
-      0.131,
-      0.04,
-      "wood",
+    box(g, oak, 0, 0.495 - i * 0.012, 0.19 * i, 2.28, 0.11, 0.17, 0.045, "wood");
+  for (let i = 0; i < 2; i++) {
+    const slat = box(g, oak, 0, 0.79 + i * 0.21, -0.32 - i * 0.045, 2.28, 0.175, 0.11, 0.045, "wood");
+    slat.rotation.x = -0.18;
+  }
+  for (let s of [-1, 1]) {
+    const lx = s * 0.92;
+    taper(
+      g,
+      teal,
+      [
+        [lx, 0.04, 0.26, 0.048],
+        [lx, 0.48, 0.24, 0.044],
+        [lx, 0.67, 0.22, 0.046],
+        [lx, 0.69, -0.26, 0.044],
+        [lx, 0.04, -0.26, 0.048],
+      ],
+      8,
+      14,
     );
-  for (let i of [-1, 1]) {
-    box(p, teal, x + i * 0.849, 0.304, z, 0.124, 0.537, 0.56, 0.044);
-    box(p, teal, x + i * 0.849, 0.69, z - 0.332, 0.127, 0.861, 0.115, 0.044);
+    taper(
+      g,
+      teal,
+      [
+        [lx, 0.48, -0.26, 0.044],
+        [lx, 0.82, -0.34, 0.04],
+        [lx, 1.06, -0.39, 0.036],
+      ],
+      8,
+      8,
+    );
+    box(g, wood, lx, 0.71, -0.02, 0.12, 0.055, 0.56, 0.025, "wood");
   }
   shade(p, x, z, 3, 1.48, 0.096);
   block(x, z, 2.24, 0.68);

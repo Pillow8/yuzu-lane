@@ -348,28 +348,34 @@ function citizen(p, id, player = false, customLook = null) {
   }
   let rounded = (p, c, x, y, z, w, h, d) =>
     box(p, c, x, y, z, w, h, d, min(w, h, d) * 0.36, "felt");
-  // sculpted cheeks, fringe and ears
-  ball(head, skin, 0, 0, 0, 0.652, 0.622, 0.606);
-  ball(head, hair, 0, 0.082, -0.086, 0.711, 0.637, 0.618);
-  ball(head, hair, 0, 0.205, 0.038, 0.696, 0.362, 0.617);
+  // 动森软陶手办脸型（圆润嘟嘟脸颊 cheek 曲面 + 分层柔顺发丝刘海 + 立体耳朵）
+  sculpt(head, skin, 0, -0.008, 0, 0.664, 0.632, 0.616, "cheek", 16);
+  sculpt(head, hair, 0, 0.088, -0.078, 0.728, 0.648, 0.632, "cheek", 16);
+  sculpt(head, hair, 0, 0.214, 0.036, 0.706, 0.376, 0.628, "pad", 14);
+  // 分层柔顺斜刘海（petal 弧片发簇，自然贴合额头不显圆球疙瘩）
   for (let j = -2; j <= 2; j++) {
     let t = j / 2;
-    ball(
+    const lock = sculpt(
       head,
       hair,
-      0.133 * j,
-      0.221 - 0.068 * t * t,
-      0.231 - 0.1 * t * t,
-      0.197,
-      0.154 + 0.044 * sin(j * 4 + id),
-      0.164,
-    ).rotation.z = t * 0.6 + 0.29;
+      0.132 * j,
+      0.208 - 0.064 * t * t,
+      0.242 - 0.095 * t * t,
+      0.192,
+      0.225 + 0.036 * sin(j * 4 + id),
+      0.145,
+      "petal",
+      12,
+    );
+    lock.rotation.set(-0.22, t * 0.24, t * 0.48 + 0.24);
   }
+  // 蓬松头顶呆毛/发丝弧度（让侧面与背面轮廓更鲜活）
+  sculpt(head, hair, 0.03, 0.345, -0.02, 0.14, 0.11, 0.22, "petal", 10).rotation.set(0.32, 0, -0.25);
   if (hat === "bob" || hat === "apron")
-    ball(head, hair, 0, -0.058, -0.139, 0.73, 0.61, 0.521);
+    sculpt(head, hair, 0, -0.056, -0.134, 0.742, 0.618, 0.532, "pear", 14);
   if (hat === "bun" || hat === "apron") {
-    ball(head, coat, 0.1, 0.327, -0.18, 0.29, 0.207, 0.229);
-    ball(head, hair, 0.106, 0.399, -0.211, 0.308, 0.29, 0.31);
+    ring(head, coat, 0.102, 0.335, -0.185, 0.125, 0.032, true);
+    sculpt(head, hair, 0.106, 0.402, -0.211, 0.312, 0.285, 0.308, "cheek", 14);
   }
   if (["cap", "beret"].includes(hat)) {
     let a = group(head, 0, 0.336, -0.028);
@@ -410,30 +416,23 @@ function citizen(p, id, player = false, customLook = null) {
     }
   }
   for (let s of [-1, 1]) {
-    ball(head, skin, 0.308 * s, -0.026, -0.008, 0.104, 0.153, 0.1);
-    ball(head, hair, 0.304 * s, 0.078, 0.068, 0.082, 0.218, 0.142);
-    let eye = group(head, 0.116 * s, -0.019, 0.282);
-    eye.rotation.y = s * 0.297;
-    ball(eye, 0x381f24, 0, 0, 0, 0.064, 0.093, 0.043);
-    ball(eye, 0xfff5cd, 0.009, 0.021, 0.019, 0.019);
+    sculpt(head, skin, 0.312 * s, -0.026, -0.006, 0.106, 0.152, 0.098, "ear", 10);
+    sculpt(head, hair, 0.306 * s, 0.072, 0.066, 0.096, 0.242, 0.146, "petal", 10).rotation.z = s * 0.18;
+    // 动森双高光灵动大眼（柔润黑棕瞳孔 + 左上主高光 + 右下微星光）
+    let eye = group(head, 0.118 * s, -0.018, 0.288);
+    eye.rotation.y = s * 0.285;
+    sculpt(eye, 0x2b181d, 0, 0, 0, 0.072, 0.102, 0.046, "cheek", 12, "glaze");
+    ball(eye, 0xfff8dc, 0.012, 0.024, 0.021, 0.024);
+    ball(eye, 0xffffff, -0.011, -0.022, 0.02, 0.012);
     eyes.push(eye);
-    ball(
-      head,
-      0xe57e63,
-      s * 0.179,
-      -0.081,
-      0.238,
-      0.103,
-      0.052,
-      0.026,
-    ).rotation.y = s * 0.54;
-    ball(head, hair, s * 0.123, 0.072, 0.274, 0.084, 0.022, 0.022).rotation.z =
-      s * 0.124;
+    // 粉嫩椭圆腮红与柔和弯眉
+    sculpt(head, 0xee846c, s * 0.184, -0.082, 0.244, 0.112, 0.056, 0.024, "pad", 10).rotation.y = s * 0.52;
+    sculpt(head, hair, s * 0.124, 0.076, 0.278, 0.086, 0.022, 0.022, "pad", 8).rotation.z = s * 0.14;
     if (hat === "specs")
-      ring(head, bark, s * 0.121, -0.019, 0.303, 0.091, 0.0115);
+      ring(head, bark, s * 0.121, -0.019, 0.308, 0.091, 0.0115);
   }
-  if (hat === "specs") box(head, bark, 0, -0.009, 0.31, 0.062, 0.018, 0.016, 0);
-  ball(head, 0xf19668, 0, -0.069, 0.303, 0.043, 0.038, 0.039);
+  if (hat === "specs") box(head, bark, 0, -0.009, 0.314, 0.062, 0.018, 0.016, 0);
+  sculpt(head, 0xf2966a, 0, -0.066, 0.308, 0.046, 0.038, 0.042, "cheek", 10);
   let mouth = mesh(
     head,
     memo("smile", () => new T.TorusGeometry(0.046, 0.008, 5, 12, P * 0.74)),
@@ -553,9 +552,10 @@ function citizen(p, id, player = false, customLook = null) {
     rounded(l, tr, 0, -0.078, 0, 0.179, 0.231, 0.192);
     rounded(l, cream, 0, -0.168, 0, 0.176, 0.079, 0.198);
     const ankle=group(l,0,-.168,0);
-    rounded(ankle, player ? maroon : npcShoe, 0, -.044, 0.057, 0.209, 0.143, 0.336);
-    rounded(ankle, linen, 0, -.098, 0.058, 0.222, 0.054, 0.337);
-    ball(ankle, cream, 0, 0, 0.134, 0.13, 0.027, 0.074);
+    sculpt(ankle, player ? maroon : npcShoe, 0, -0.042, 0.062, 0.218, 0.146, 0.344, "pad", 12);
+    sculpt(ankle, linen, 0, -0.094, 0.062, 0.226, 0.062, 0.352, "pad", 12);
+    sculpt(ankle, cream, 0, -0.055, 0.172, 0.152, 0.086, 0.102, "cheek", 10);
+    ball(ankle, cream, 0, 0.012, 0.118, 0.115, 0.024, 0.062);
     legs.push([u, l, s, ankle]);
   }
   // All articulated tokens use cached geometry. Fold unused hand props to zero scale.

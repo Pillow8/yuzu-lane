@@ -1,35 +1,41 @@
 function planter(p, x, y, z, w = 0.53, c = 0xd4774c, flowers = true) {
+  // 弧肚釉面陶花盆 + 卷边盆口 + 弧面舒展叶片与五瓣花朵
   let o = group(p, x, y, z);
-  cyl(o, c, 0, w * 0.37, 0, w * 0.69, w * 0.74, 1.31, "glaze", 12);
-  cyl(o, c, 0, w * 0.71, 0, w, 0.154 * w);
-  cyl(o, bark, 0, w * 0.79, 0, w * 0.86, 0.05 * w);
-  if(w>.38) {
- for(let j=0;j<3;j++)pinwheel5(o,(j-1)*w*.26,w*(1.32+.14*cos(j*4+x)),w*.22,j%2?cream:rose)
- cyl(o,cream,0,w*.57,0,w*.867,.034,1,"glaze",10)
- }
- for (let i = 0; i < 7; i++) {
+  sculpt(o, c, 0, w * 0.39, 0, w * 0.94, w * 0.78, w * 0.94, "pear", 12, "glaze");
+  ring(o, color(c, 1.06), 0, w * 0.74, 0, w * 0.44, w * 0.068, true);
+  cyl(o, bark, 0, w * 0.75, 0, w * 0.82, 0.05 * w);
+  if (w > 0.38) {
+    for (let j = 0; j < 3; j++)
+      pinwheel5(o, (j - 1) * w * 0.26, w * (1.32 + 0.14 * cos(j * 4 + x)), w * 0.22, j % 2 ? cream : rose);
+    ring(o, cream, 0, w * 0.56, 0, w * 0.46, w * 0.025, true);
+  }
+  for (let i = 0; i < 7; i++) {
     let a = i * 2.4,
-      t = group(o, 0, w * 0.8, 0, a);
-    ball(
+      t = group(o, 0, w * 0.78, 0, a);
+    sculpt(
       t,
       pick([leaf, green, 0x84ae48]),
-      w * 0.24,
+      w * 0.26,
       w * 0.24,
       0,
       w * 0.32,
       w * 0.72,
-      w * 0.25,
-    ).rotation.z = -0.72;
+      w * 0.2,
+      "petal",
+      10,
+    ).rotation.z = -0.68;
     if (i % 3 === 0 && flowers)
-      ball(
+      sculpt(
         t,
         pick([rose, cream, yolk]),
         0.31 * w,
-        w * 0.59,
+        w * 0.58,
         0,
-        w * 0.34,
-        w * 0.34,
         w * 0.32,
+        w * 0.24,
+        w * 0.32,
+        "cheek",
+        10,
       );
   }
 }
@@ -100,21 +106,24 @@ function windowSet(p, x, y, z, w, h, c, kind = 0) {
     flowersBox(o, 0, -h * 0.5 - 0.045, 0.32, w * 0.9);
 }
 function entry(o, x, z, c, num) {
+  // 暖木小屋门廊：雕花顶檐线脚 + 温润木门与圆润铜把 + 圆角石阶 + 暖黄壁灯
   const a = group(o, x, 0, z);
-  box(a, cream, 0, 1.29, 0, 1.92, 2.58, 0.27, 0.13);
+  box(a, cream, 0, 1.29, 0, 1.96, 2.58, 0.28, 0.13);
+  box(a, cream, 0, 2.64, 0.09, 2.22, 0.18, 0.44, 0.075);
   box(a, bark, 0, 1.216, 0.12, 1.63, 2.42, 0.17, 0.08);
-  box(a, c, 0, 1.209, 0.213, 1.46, 2.285, 0.12, 0.052, "wood");
+  box(a, c, 0, 1.209, 0.213, 1.46, 2.285, 0.12, 0.056, "wood");
   box(a, 0x385f63, 0, 1.637, 0.286, 1.117, 1.024, 0.056, 0.027, "glass");
   for (let i of [-0.2, 0.2])
     box(a, linen, i, 1.64, 0.324, 0.048, 1.05, 0.049, 0.02);
   box(a, linen, 0, 1.65, 0.326, 1.12, 0.05, 0.034, 0.015);
-  box(a, color(c, 0.77), 0, 0.62, 0.276, 1.07, 0.68, 0.09, 0.043);
-  ball(a, yolk, 0.53, 0.98, 0.38, 0.18);
-  box(a, 0xd0af88, 0, 0.082, 0.413, 2.01, 0.19, 0.84, 0.086, "paving");
+  box(a, color(c, 0.77), 0, 0.62, 0.276, 1.07, 0.68, 0.09, 0.045, "wood");
+  sculpt(a, yolk, 0.53, 0.98, 0.38, 0.17, 0.17, 0.15, "cheek", 10);
+  box(a, 0xd8bb96, 0, 0.085, 0.42, 2.08, 0.19, 0.88, 0.095, "paving");
   lamp(a, -1.17, 2.09, 0.2, 0.3);
   if (num) sign(a, num, 1.23, 1.77, 0.108, 0.61, 0.45);
 }
 function canopy(p, x, y, z, w, c) {
+  // 动森波浪花边布艺雨棚 + 优雅弧形锻铁托架
   let a = group(p, x, y, z),
     n = Math.ceil(w / 0.437) | 1;
   for (let i = 0; i < n; i++) {
@@ -126,19 +135,31 @@ function canopy(p, x, y, z, w, c) {
       u,
       -0.196,
       0.626,
-      w / n + 0.015,
-      0.125,
+      w / n + 0.016,
+      0.13,
       1.46,
-      0.047,
+      0.052,
       "felt",
     ).rotation.x = 0.316;
-    box(a, t, u, -0.49, 1.283, w / n + 0.014, 0.32, 0.118, 0.05, "felt");
-    mesh(a,tuft,t,u,-.623,1.277,w/n,.223,.122,"felt")
- flat(a,linen,u,-.53,1.347,w/n,.037,.022)
- flat(a,color(t,.77),u-w/n*.46,-.193,.62,.025,.14,1.42,"felt").rotation.x=.316
+    box(a, t, u, -0.49, 1.283, w / n + 0.015, 0.3, 0.12, 0.055, "felt");
+    sculpt(a, t, u, -0.628, 1.28, (w / n) * 0.98, 0.24, 0.13, "cheek", 10, "felt");
+    flat(a, linen, u, -0.52, 1.348, w / n, 0.036, 0.022);
+    flat(a, color(t, 0.77), u - (w / n) * 0.46, -0.193, 0.62, 0.025, 0.14, 1.42, "felt").rotation.x = 0.316;
   }
-  for (let j of [-1, 1])
-    rod(a, wood, [w * 0.457 * j, -0.91, 0], [w * 0.457 * j, -0.44, 1.23], 0.07);
+  for (let j of [-1, 1]) {
+    const bx = w * 0.457 * j;
+    taper(
+      a,
+      bark,
+      [
+        [bx, -0.92, 0.02, 0.036],
+        [bx, -0.68, 0.58, 0.033],
+        [bx, -0.46, 1.22, 0.03],
+      ],
+      7,
+      8,
+    );
+  }
 }
 function railing(p, x, y, z, w, c) {
   box(p, cream, x, y, z, w, 0.2, 1.02, 0.076);
@@ -236,7 +257,11 @@ function gable(p, x, y, z, w, d, h, c, roof) {
         "roof",
       );
   }
-  box(a, color(roof, 0.91), 0, h + 0.377, 0, 0.41, 0.324, d + 1.21, 0.15, "roof");
+  // 圆润釉面脊瓦与两端封脊宝顶
+  const ridge = cyl(a, color(roof, 0.92), 0, h + 0.42, 0, 0.42, d + 1.24, 1, "roof", 12);
+  ridge.rotation.x = P / 2;
+  for (const sgn of [-1, 1])
+    sculpt(a, color(roof, 0.98), 0, h + 0.44, sgn * (d / 2 + 0.64), 0.36, 0.36, 0.32, "cheek", 10);
 }
 const chimneyTops = [];
 function chimney(p, x, y, z) {

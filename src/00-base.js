@@ -602,7 +602,7 @@ const clayProfiles = {
     [0, 0.5],
   ],
 };
-function sculpt(p, c, x, y, z, w, h, d, profile = "cheek", detail = 16) {
+function sculpt(p, c, x, y, z, w, h, d, profile = "cheek", detail = 16, style = "clay") {
   const geo = memo("lathe/" + profile + "/" + detail, () => {
     const points = new T.SplineCurve(clayProfiles[profile].map(([r, y]) => new T.Vector2(r, y))).getPoints(detail);
     for (const pt of points) pt.x = max(0, pt.x);
@@ -619,10 +619,10 @@ function sculpt(p, c, x, y, z, w, h, d, profile = "cheek", detail = 16) {
     }
     return g;
   });
-  return mesh(p, geo, c, x, y, z, w, h, d);
+  return mesh(p, geo, c, x, y, z, w, h, d, style);
 }
 // Each knot is [x,y,z,radius]. Match the radius to the path's arc length.
-function taper(p, c, knots, sides = 9, steps = (knots.length - 1) * 4) {
+function taper(p, c, knots, sides = 9, steps = (knots.length - 1) * 4, style = "clay") {
   const geo = memo("sweep/" + sides + "/" + steps + "/" + knots.join("/"), () => {
     const path = new T.CatmullRomCurve3(knots.map((k) => new V(k[0], k[1], k[2])));
     const radii = new T.SplineCurve(knots.map((k, i) => new T.Vector2(i, k[3])));
@@ -657,7 +657,7 @@ function taper(p, c, knots, sides = 9, steps = (knots.length - 1) * 4) {
     g.computeVertexNormals();
     return g;
   });
-  return mesh(p, geo, c, 0, 0, 0, 1, 1, 1);
+  return mesh(p, geo, c, 0, 0, 0, 1, 1, 1, style);
 }
 
 // Bake each piece into its joint's local space. One draw per animal, with

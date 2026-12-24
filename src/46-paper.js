@@ -1,41 +1,158 @@
 // Stable address-derived marks, independent of visit / tile load order.
 function stamp5(a,b=0){let n=sin(a*78.233+b*13.761)*43758.5453;return n-Math.floor(n)}
 const hours5={value:9.5}
-function bough5(p,x,z,h,palm=false){
- const r=stamp5(x,z),kind=palm?5:Math.floor(r*5),tree=group(p,x,.06,z,r*6)
- const rich=[0x509052,0x377866,0x98ad49,0x698340,0x7c9c5c,0x328b70][kind]
- const light=[0x9eb945,0x72a357,0xe9c74d,0xc89949,0xe29e89,0x76ba6a][kind]
- const span=[1,1.28,.76,1,.95,1][kind]
- tree.scale.setScalar(h/5)
- // Soil collar, splayed roots, a crooked leader
- cyl(tree,0xb98d62,0,.008,0,1.37,.045,1.05,'wood',10)
- for(let j=0;j<6;j++){
- let a=group(tree,0,0,0,j*2.37);rod(a,bark,[0,.39,0],[.61,.025,0],.184,.27,'wood')
- mesh(a,blade,j%2?light:leaf,.57,.13,.19,.4,.06,.16,'canopy').rotation.z=.48
- }
- rod(tree,0x705245,[0,0,0],[.16,1.26,.04],kind===1?.54:.39,.79,'wood')
- rod(tree,0x896346,[.16,1.23,.04],[-.07,palm?4.24:3.29,.18],.32,.61,'wood')
- for(let j=0;j<(palm?11:9);j++){
- let a=group(tree,0,0,0,j*2.398),s=stamp5(x+j,z+.3)
- if(palm){
- let q=group(a,0,4.12,.08);q.rotation.z=.12+(.44*s)-.34*(j%3)
- for(let l=0;l<4;l++){
- let t=l*.52;mesh(q,blade,l<2?rich:light,t+.19,.54*t-.33*t*t,0,.88,.13,.68-l*.087,'canopy').rotation.z=.39-.67*t
- }continue
- }
- let u=1.21*span*(1-j*.063)*(.74+.44*s),v=2.42+j*.183+s*.41+ (kind===2?.23:0)
- rod(a,wood,[.03,1.26+j*.104,0],[u*.54,v-.64,0],.18,.65,'wood',)
- rod(a,bark,[u*.54,v-.64,0],[u,v,0],.13,.46,'wood')
- if(kind===1&&j<5)rod(a,bark,[u,v,0],[u*.89,.25+s,0],.043,.4)
- let size=(1.49-.035*j)*span
- mesh(a,tuft,color(rich,.76+j*.047),u,v,0,size,size*(kind===2?1.23:.75),size,'canopy')
- for(let m=0;m<4;m++){
- let an=m*2.4,y=v+size*(.17+.18*sin(m*4+j)),xx=u+size*.31*cos(an),zz=size*.32*sin(an)
- mesh(a,seedGeo,color(m%4===1?light:rich,.86+s*.42),xx,y,zz,size*.6,size*.38,size*.54,'canopy')
- for(let k of [1])mesh(a,blade,color(light,.96+.25*s),xx+.15*k,y+size*.16,zz,.49,.079,.252,'canopy').rotation.set(.19,an,.27*k)
- }
- if(kind===0)for(let k of [-1,1])mesh(a,seedGeo,yolk,u+size*.44,v-.18,k*.17,.245,.24,.25)
- }
+function bough5(p, x, z, h, palm = false) {
+  const r = stamp5(x, z),
+    kind = palm ? 5 : Math.floor(r * 5),
+    tree = group(p, x, 0.04, z, r * TAU);
+  // 动森绘本五色树种：翠柚树 / 榕荫绿树 / 金秋杏树 / 橄榄阔叶 / 樱粉花树 / 椰林棕榈
+  const baseCol = [0x3d824b, 0x2c6f59, 0x869e3d, 0x4f783d, 0x678f52, 0x2f8769][kind];
+  const midCol = [0x58a156, 0x438a68, 0xb1be48, 0x709948, 0x88b366, 0x4aa374][kind];
+  const topCol = [0x92c451, 0x72b563, 0xe8c954, 0xa8be55, 0xf2b5ba, 0x7bc268][kind];
+  const span = [1.02, 1.24, 0.82, 1.0, 0.98, 1.0][kind];
+  tree.scale.setScalar(h / 5);
+
+  // 柔和苔藓土丘底座（告别生硬蜘蛛腿树根！）
+  sculpt(tree, 0x8c7054, 0, 0.05, 0, 1.26, 0.22, 1.24, "pad", 12);
+  sculpt(tree, 0x628e48, 0, 0.09, 0, 0.98, 0.16, 0.96, "pad", 12);
+
+  if (palm) {
+    // 优雅弯曲椰树主干 + 9 片弧形舒展棕榈叶 + 3 颗圆润椰子
+    taper(
+      tree,
+      0x8c684b,
+      [
+        [0, 0.02, 0, 0.3],
+        [0.08, 1.15, 0.04, 0.21],
+        [-0.06, 2.55, 0.14, 0.17],
+        [0.05, 4.15, 0.08, 0.13],
+      ],
+      10,
+      14,
+      "wood",
+    );
+    for (let k = 0; k < 3; k++) {
+      const ca = k * (TAU / 3) + 0.4;
+      sculpt(tree, 0x6e472d, 0.05 + cos(ca) * 0.22, 3.92, 0.08 + sin(ca) * 0.22, 0.28, 0.3, 0.26, "cheek", 10);
+    }
+    for (let j = 0; j < 9; j++) {
+      const a = group(tree, 0.05, 4.12, 0.08, (j * TAU) / 9 + r);
+      const droop = 0.18 + 0.16 * (j % 2);
+      for (let l = 0; l < 4; l++) {
+        const t = l * 0.48;
+        const frond = mesh(
+          a,
+          blade,
+          l < 2 ? midCol : topCol,
+          t + 0.26,
+          0.42 * t - 0.34 * t * t + droop * 0.3,
+          0,
+          0.86,
+          0.14,
+          0.66 - l * 0.09,
+          "canopy",
+        );
+        frond.rotation.z = 0.35 - 0.62 * t;
+      }
+    }
+    return;
+  }
+
+  // 一体化根部舒展弧形树干（taper 连续变径曲线，告别硬折棍子！）
+  const leanX = (r - 0.5) * 0.36;
+  const trunkR = kind === 1 ? 0.38 : 0.3;
+  taper(
+    tree,
+    0x7c5840,
+    [
+      [0, 0.02, 0, trunkR * 1.38],
+      [leanX * 0.35, 0.68, 0.03, trunkR * 0.88],
+      [leanX * 0.78, 1.75, 0.06, trunkR * 0.72],
+      [leanX * 0.42, 2.88, -0.02, trunkR * 0.54],
+    ],
+    10,
+    12,
+    "wood",
+  );
+
+  // 3 根自然向上托举树冠的圆润分枝
+  for (let b = 0; b < 3; b++) {
+    const ba = (b * TAU) / 3 + r * 3;
+    const bx = leanX * 0.55 + cos(ba) * 0.78 * span;
+    const bz = sin(ba) * 0.78 * span;
+    rod(tree, 0x78533c, [leanX * 0.6, 1.95, 0.03], [bx, 2.95 + (b % 2) * 0.22, bz], 0.2, 0.55, "wood");
+    if (kind === 1) {
+      // 榕树温柔垂须
+      rod(tree, bark, [bx * 0.92, 2.65, bz * 0.92], [bx * 0.88, 0.35 + (b % 2) * 0.4, bz * 0.88], 0.042, 0.5, "wood");
+    }
+  }
+
+  // 动森招牌三层膨润云朵树冠（底层托底深绿 + 中层 5 瓣饱满云团 + 顶层阳光云帽，零尖刺！）
+  const cx = leanX * 0.42;
+  const hMul = kind === 2 ? 1.18 : 0.86;
+  // 1) 中心饱满主云团
+  mesh(tree, tuft, midCol, cx, 3.38, 0, 2.45 * span, 2.15 * hMul, 2.45 * span, "canopy");
+  // 2) 中下圈 5 团交错膨润云朵（底部略深营造体积感）
+  for (let j = 0; j < 5; j++) {
+    const ang = (j * TAU) / 5 + r * 2.1;
+    const rad = (1.12 + 0.14 * sin(j * 3 + r * 7)) * span;
+    const py = 2.92 + 0.24 * cos(j * 2.3);
+    const sz = (1.58 + 0.16 * sin(j * 4)) * span;
+    mesh(
+      tree,
+      tuft,
+      j % 2 ? baseCol : midCol,
+      cx + cos(ang) * rad,
+      py,
+      sin(ang) * rad,
+      sz,
+      sz * 0.76 * hMul,
+      sz,
+      "canopy",
+    );
+  }
+  // 3) 上层 3 团向阳柔亮云朵 + 顶帽
+  for (let j = 0; j < 3; j++) {
+    const ang = (j * TAU) / 3 + r * 4.5 + 0.5;
+    const rad = 0.68 * span;
+    mesh(
+      tree,
+      tuft,
+      topCol,
+      cx + cos(ang) * rad,
+      3.88 + 0.14 * j,
+      sin(ang) * rad,
+      1.48 * span,
+      1.18 * hMul,
+      1.48 * span,
+      "canopy",
+    );
+  }
+  mesh(tree, tuft, topCol, cx, 4.38 * (kind === 2 ? 1.08 : 1), 0, 1.52 * span, 1.08 * hMul, 1.52 * span, "canopy");
+
+  // 4) 柚子树挂饱满圆润小柚子 / 花树点缀柔粉小花朵
+  if (kind === 0) {
+    for (let j = 0; j < 4; j++) {
+      const ang = j * 1.58 + r * 5;
+      sculpt(
+        tree,
+        yolk,
+        cx + cos(ang) * 1.58 * span,
+        3.05 + (j % 2) * 0.48,
+        sin(ang) * 1.58 * span,
+        0.29,
+        0.27,
+        0.29,
+        "cheek",
+        10,
+      );
+    }
+  } else if (kind === 4) {
+    for (let j = 0; j < 5; j++) {
+      const ang = j * 1.26 + r * 3;
+      ball(tree, 0xffe4ea, cx + cos(ang) * 1.5 * span, 3.25 + (j % 2) * 0.55, sin(ang) * 1.5 * span, 0.34, 0.24, 0.34);
+    }
+  }
 }
 function facade5(b){
  let {o,w,h,n,d,num,id,glass,plant}=b
