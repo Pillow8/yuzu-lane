@@ -23,6 +23,8 @@ const scene = new T.Scene(),
     powerPreference: "low-power",
     preserveDrawingBuffer: false,
   });
+r.toneMapping = T.ACESFilmicToneMapping;
+r.toneMappingExposure = 1.08;
 r.shadowMap.enabled = true;
 r.shadowMap.type = T.PCFShadowMap;
 r.shadowMap.autoUpdate = false;
@@ -201,27 +203,101 @@ function prepareCurveMesh(o) {
   refined.setIndex(indices);
   o.geometry = refined;
 }
+// Staggered rows of rounded leaves. Fade the small shapes before they alias
+// in the distance, leaving the larger sunlit washes visible across the hills.
+const meadowPaint = `
+  vec2 field = q.xz;
+  float wash = noise2(field*.31)*.65 + noise2(field*1.17)*.35;
+  vec2 grid = mat2(.96,.28,-.28,.96)*field*vec2(1.72,2.06);
+  float footprint = max(length(dFdx(grid)),length(dFdy(grid)));
+  grid.x += .5*mod(floor(grid.y),2.);
+  vec2 cell = floor(grid), bud = fract(grid)-.5;
+  float tint = hash(cell);
+  bud.y *= mix(-1.,1.,step(.5,fract(tint*7.)));
+  bud *= 1.29-.43*fract(tint*11.);
+  float tip = max(abs(bud.x)*.866 + bud.y*.5,-bud.y);
+  float leafEdge = mix(tip,length(bud),.44);
+  float leaf = (1.-smoothstep(.237,.29+min(.08,footprint),leafEdge))
+             * (1.-smoothstep(.11,.45,footprint));
+  float grassMask = smoothstep(.008,.12,diffuseColor.g-diffuseColor.b);
+  vec3 dye = mix(vec3(.48,.74,.91),vec3(.91,1.09,.89),wash);
+  dye += leaf*mix(vec3(-.17,-.15,-.09),vec3(.35,.19,.09),tint);
+  diffuseColor.rgb *= mix(vec3(.96),dye,grassMask)*(1.-.07*wet);`;
+
+// The kiln stores RGB only. A negative blue channel tags ceramic faces inside
+// a clay batch. Decode before lighting, including on unbatched roof meshes.
+const roofPaint = `
+  if (diffuseColor.b < 0.) diffuseColor.b = -1.-diffuseColor.b;
+  float across = (q.x+q.z)*1.62;
+  float scallop = cos(across*6.283185);
+  float band = q.y*4.28 + scallop*.102;
+  float lip = smoothstep(.15,.94,cos(band*6.283185));
+  float seam = smoothstep(.68,.98,cos((band+.19)*6.283185));
+  diffuseColor.rgb *= 1. + (.15*lip-.105*seam+.04*scallop)*roofDetail;
+  diffuseColor.rgb *= mix(vec3(.97,1.,1.04),vec3(1.08,1.015,.96),n);
+  finishClay = vec3(.103,.115,32.);`;
+
+// Rim strength, specular strength and Blinn exponent. The normal and view
+// vector come from Lambert after r187's batching, instancing and face flips.
+const surfaceFinish = {
+  clay: ".102,.047,19.", glaze: ".13,.22,48.", steel: ".083,.26,58.",
+  glass: ".095,.17,49.", water: ".046,.18,39.", canopy: ".108,.029,14.",
+  felt: ".088,.021,11.", wood: ".047,.038,23.",
+  road: ".004,.004+.115*wet,30.", paving: ".009,.009+.104*wet,32.",
+  grass: ".008,.008,13.",
+};
 function mat(style = "clay") {
   if (materials.has(style)) return materials.get(style);
   let m = new T.MeshLambertMaterial({ color: 0xffffff });
   const formulas = {
-    clay:"diffuseColor.rgb*=.966+.065*n;",
-    glaze:"diffuseColor.rgb*=.89+.14*n;diffuseColor.rgb+=vec3(.16,.13,.11)*smoothstep(.86,.95,sin(q.x*12.+q.z*9.));",
-    steel:"diffuseColor.rgb*=.89+.11*n+.18*sin(q.y*5.);diffuseColor.rgb+=.044;",
-    road:"vec2 patch5=fract(q.xz*vec2(.22,.29));float a5=noise2(q.xz*.6);diffuseColor.rgb*=.68+.067*n+.21*a5+.06*smoothstep(.003,.018,min(patch5.x,patch5.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.48,.54),wet*smoothstep(.46,.92,a5)*.51);",
-    wood: "float j=sin((q.y*3.+q.z*.6+q.x*.11+n*.19)*35.);diffuseColor.rgb*=.90+.068*j+.105*n+.11*noise2(vec2(q.x*.84+q.z,q.y*9.));",
-    plaster:
-      "diffuseColor.rgb*=(.83+.11*n+.105*noise2(q.xy*2.+q.z)+.022*sin(q.y*32.+n)+.065*smoothstep(0.,2.,q.y))*(.91+.09*smoothstep(0.,.55,q.y))*(1.-wet*.065);",
-    brick:
-      "vec2 b=q.xy+vec2(q.z,0.);b*=vec2(2.35,4.9);b.x+=.5*mod(floor(b.y),2.);float f=min(fract(b.x)*2.,fract(b.y));diffuseColor.rgb=mix(diffuseColor.rgb*(.92+.18*hash(floor(b))+.05*n),vec3(.88,.65,.46),.29*(1.-smoothstep(.03,.115,f)))*(.92+.08*smoothstep(0.,.45,q.y))*(1.-wet*.08);",
-    felt: "diffuseColor.rgb*=.92+.078*n+.054*sin((q.x+q.z)*27.+sin(q.y*3.));",
-    grass: "float gf=noise2(q.xz*.82);float clv=smoothstep(.68,.92,noise2(q.xz*3.6));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.34,.14),smoothstep(.74,.97,gf)*.68);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.68,.34),clv*.18+wet*.12);diffuseColor.rgb*=.72+.34*gf+.15*noise2(q.xz*9.);",
-    paving:
-      "diffuseColor.rgb*=.89+.08*n+.13*noise2(q.xz*1.7);vec2 tile=fract(q.xz*vec2(.88,1.4));diffuseColor.rgb*=.92+.08*smoothstep(.005,.035,min(tile.x,tile.y));float puddle=smoothstep(.48,.8,noise2(q.xz*.91));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.52,.58),(.19+.48*puddle)*wet);diffuseColor.rgb+=wet*puddle*.12*smoothstep(.4,.7,noise2(q.xz*vec2(.4,9.)));",
+    clay: `
+      #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR) || defined(USE_BATCHING_COLOR)
+        if (diffuseColor.b < 0.) { ${roofPaint} } else
+      #endif
+      { diffuseColor.rgb *= .974+.052*n; }`,
+    roof: roofPaint,
+    glaze: "diffuseColor.rgb *= .965+.07*n;",
+    steel: "diffuseColor.rgb *= .97+.06*n+.07*sin(q.y*4.);",
+    road: `
+      float wash=noise2(q.xz*.69);
+      diffuseColor.rgb *= .82+.16*wash+.046*n;
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.24,.37,.46),wet*smoothstep(.42,.91,wash)*.39);`,
+    wood: `
+      vec2 grain=vec2(q.x+q.z,q.y*4.+q.z*.64);
+      float vein=noise2(grain*1.53);
+      float rings=sin(grain.y*10.+vein*5.+n*.45);
+      diffuseColor.rgb *= vec3(1.035,1.,.974)*(.91+.17*vein+.043*rings);`,
+    plaster: `
+      float wash=noise2(q.xy*1.32+q.z);
+      diffuseColor.rgb *= (.926+.106*wash+.042*n)*(1.-wet*.055);`,
+    brick: `
+      vec2 b=vec2((q.x+q.z)*2.35,q.y*4.9);
+      b.x+=.5*mod(floor(b.y),2.);
+      vec2 edge=(.5-abs(fract(b)-.5))*vec2(2.,1.);
+      float mortar=1.-smoothstep(.017,.087,min(edge.x,edge.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb*(.894+.17*hash(floor(b))+.04*n),
+                           vec3(.84,.61,.42),.23*mortar)*(1.-wet*.075);`,
+    felt: `
+      float nap=noise2(vec2(q.x-q.z,q.y+q.z)*5.);
+      diffuseColor.rgb *= .924+.082*nap+.07*n;`,
+    grass: meadowPaint,
+    paving: `
+      vec2 tile=q.xz*vec2(.88,1.4);
+      vec2 seam=.5-abs(fract(tile)-.5);
+      float wash=noise2(q.xz*.91);
+      diffuseColor.rgb *= .715+.093*hash(floor(tile))+.115*wash+.047*n
+                        + .092*smoothstep(.003,.029,min(seam.x,seam.y));
+      float puddle=smoothstep(.44,.82,wash);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.49,.57),(.17+.4*puddle)*wet);
+      finishClay.y *= .48+.87*puddle;`,
     glass:
       "float l=fract(q.y*.31);float g5=noise2(q.xz*.25+vec2(0.,q.y*.25));diffuseColor.rgb*=.49+.67*l+.38*g5;diffuseColor.rgb+=vec3(.075,.129,.159)*smoothstep(.32,.76,l)*(.6+g5);diffuseColor.rgb+=vec3(.115,.138,.14)*smoothstep(.79,.825,fract((q.x+q.z)*.72+q.y*.42));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.45,.68,.19),light5*.4);",
-    canopy:
-      "diffuseColor.rgb*=.49+.069*clamp(q.y,0.,6.)+.1*n+.29*noise2(q.xz*4.);if(season>0. && !(q.x<0.&&q.x> -76.&&q.z< -32.&&q.z> -76.)){float shift=noise2(q.xz*.21);diffuseColor.rgb=mix(diffuseColor.rgb,season<1.5?vec3(.91,.53,.53):season<2.5?vec3(.82,.27,.045):vec3(.33,.43,.39),smoothstep(.32,.81,shift)*.79);}",
+    canopy: `
+      float fleck=noise2(q.xz*3.4+q.y*1.72);
+      float dapples=smoothstep(.57,.86,fleck)*smoothstep(.24,.68,n);
+      diffuseColor.rgb *= .79+.23*noise2(q.xz*.93+q.y*.36)+.066*n;
+      if(season>0. && !(q.x<0.&&q.x> -76.&&q.z< -32.&&q.z> -76.)){float shift=noise2(q.xz*.21);diffuseColor.rgb=mix(diffuseColor.rgb,season<1.5?vec3(.91,.53,.53):season<2.5?vec3(.82,.27,.045):vec3(.33,.43,.39),smoothstep(.32,.81,shift)*.79);}
+      diffuseColor.rgb *= 1.+vec3(.51,.31,.09)*dapples*(1.-.72*glow);`,
     water:
       "vec2 u=q.xz*vec2(.92,1.85);float a=noise2(u+vec2(tm*.55,tm*.28));float s=noise2(u*1.28-vec2(tm*.42,-tm*.36));float c1=abs(sin((q.x*.65+q.z*.45+a*2.2+tm*.85)*2.1));float c2=abs(cos((q.x*.48-q.z*.72+s*2.2-tm*.7)*2.1));float caust=pow(max(0.,1.-min(c1,c2)*1.6),2.4);float shoreFoam=smoothstep(11.5,14.8,abs(q.z-83.))*step(abs(q.z-83.),17.5)*(.45+.55*a);diffuseColor.rgb*=.84+.24*a+.18*s;diffuseColor.rgb+=vec3(.24,.38,.36)*caust*.55+vec3(.26,.34,.32)*smoothstep(1.42,1.72,a+s)+vec3(.32,.36,.34)*shoreFoam*.38;",
   };
@@ -236,7 +312,7 @@ function mat(style = "clay") {
     });
     curveShader(s, style);
     s.fragmentShader =
-      `varying vec3 vp;uniform vec4 sight;uniform float season,hours5;uniform float tm,glow,wet;
+      `varying vec3 vp;vec3 finishClay;uniform vec4 sight;uniform float season,hours5;uniform float tm,glow,wet;
  float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
  float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  ` +
@@ -252,7 +328,9 @@ function mat(style = "clay") {
  float edge=.59+.37*u+.057*sin(7.*u);
  if(r2<edge*1.3 && coverageNoise()>=smoothstep(edge*.7,edge*1.3,r2)) discard;
  }}
- float n=noise2(vec2(q.x+q.z,q.y+q.z)*14.);
+ finishClay = vec3(${surfaceFinish[style] || ".026,.013,15."});
+ float n=noise2(vec2(q.x+q.z,q.y+q.z)*4.6);
+ ${style === "clay" || style === "roof" ? "float roofDetail=1.-smoothstep(.1,.49,max(fwidth(q.y*4.28),fwidth((q.x+q.z)*1.62)));" : ""}
  float key5=hash(floor(vec2((q.x+q.z)*.31,(q.y+.06)*.31)));
  float shut5=smoothstep(20.5+key5*4.,21.+key5*4.,hours5);
  float sleep5=hours5<5.8?1.-smoothstep(4.6+key5,5.8+key5,hours5):shut5;
@@ -260,6 +338,42 @@ function mat(style = "clay") {
  
  ${formulas[style] || formulas.clay}`,
       );
+    // Reuse each shadow-attenuated IncidentLight. No second shadow lookup
+    // or specular reflection from a key light blocked by a wall.
+    const grounded = ["plaster", "brick", "wood", "canopy"].includes(style);
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <lights_lambert_pars_fragment>",
+      T.ShaderChunk.lights_lambert_pars_fragment.replace(
+        "vec3 irradiance = dotNL * directLight.color;",
+        `vec3 irradiance = dotNL * directLight.color;
+         vec3 halfDir = directLight.direction + geometryViewDir;
+         halfDir *= inversesqrt(max(.0001,dot(halfDir,halfDir)));
+         float spec = pow(saturate(dot(geometryNormal,halfDir)),finishClay.z);
+         reflectedLight.directSpecular += irradiance * (spec*finishClay.y);`,
+      ),
+    ).replace("#include <opaque_fragment>", `
+      #if NUM_DIR_LIGHTS > 0 && NUM_HEMI_LIGHTS > 0
+        vec3 keyDir = directionalLights[0].direction;
+        vec3 keyTint = directionalLights[0].color;
+        float facingKey = dot(normal,keyDir);
+        float sky = saturate(dot(normal,viewMatrix[1].xyz)*.5+.5);
+        float edgeLight = pow(1.-saturate(dot(normal,geometryViewDir)),2.65);
+        vec3 bounce = mix(vec3(1.,.64,.49),vec3(.69,.74,1.),sky);
+        float wrap = 1.-smoothstep(-.62,.55,facingKey);
+        vec3 ambientTint = hemisphereLights[0].skyColor;
+        outgoingLight += diffuseColor.rgb*bounce*ambientTint*(.038+.087*wrap);
+        outgoingLight += reflectedLight.directSpecular;
+        vec3 rimTint = ambientTint*(.08+.29*sky) + keyTint*(.08+.28*saturate(facingKey));
+        outgoingLight += rimTint*edgeLight*finishClay.x;
+        ${style === "canopy" ? `
+          float transmission = saturate(-dot(keyDir,geometryViewDir)) * saturate(.42-facingKey);
+          outgoingLight += keyTint*vec3(.093,.061,.012)*transmission*(.25+.75*edgeLight);` : ""}
+        ${grounded ? `
+          float lift = smoothstep(.18,4.5,q.y);
+          outgoingLight *= (.84+.16*smoothstep(-.04,.67,q.y))*(.957+.098*lift);
+          outgoingLight += diffuseColor.rgb*ambientTint*(.024*lift*sky);` : ""}
+      #endif
+      #include <opaque_fragment>`);
     if (style === "paving" || style === "plaster" || style === "brick")
       s.fragmentShader = s.fragmentShader.replace(
         "#include <emissivemap_fragment>",
@@ -277,7 +391,7 @@ function mat(style = "clay") {
     if (style === "water")
       s.fragmentShader = s.fragmentShader.replace(
         "#include <emissivemap_fragment>",
-        "float wband=smoothstep(16.5,5.5,abs(q.z-83.));float lwave=smoothstep(.42,.92,sin(q.x*.34+tm*1.45+sin(q.z*.9+tm)*1.2)*.5+.5);float shimmer=pow(max(0.,sin(q.x*1.8-tm*1.8)*cos(q.z*2.2+tm*1.3)),4.);totalEmissiveRadiance+=vec3(.12,.24,.26)*shimmer*(1.-glow*.55)+vec3(.88,.44,.11)*glow*wband*(.14+.36*lwave);",
+        "float wband=1.-smoothstep(5.5,16.5,abs(q.z-83.));float lwave=smoothstep(.42,.92,sin(q.x*.34+tm*1.45+sin(q.z*.9+tm)*1.2)*.5+.5);float shimmer=pow(max(0.,sin(q.x*1.8-tm*1.8)*cos(q.z*2.2+tm*1.3)),4.);totalEmissiveRadiance+=vec3(.12,.24,.26)*shimmer*(1.-glow*.55)+vec3(.88,.44,.11)*glow*wband*(.14+.36*lwave);",
       );
   };
   materials.set(style, m);
@@ -338,6 +452,9 @@ const unique = new Map();
 function mesh(p, geo, c, x, y, z, w, h, d, style = "clay") {
   let raw = c?.isMaterial,
     key = raw ? "" : style + ":" + color(c).getHexString();
+  // Keep painted canvas lettering in its authored display colours. Render
+  // targets (including the live window) still get the final filmic pass.
+  if (raw && c.isMeshBasicMaterial && c.map?.isCanvasTexture) c.toneMapped = false;
   if (raw && c.onBeforeCompile === T.Material.prototype.onBeforeCompile)
     c.onBeforeCompile = curvePlainShader;
   if (!raw && !unique.has(key)) {
@@ -346,6 +463,10 @@ function mesh(p, geo, c, x, y, z, w, h, d, style = "clay") {
     m.onBeforeCompile = mat(style).onBeforeCompile;
     m.color.copy(color(c));
     m.userData.style = style;
+    if (style === "roof") {
+      m.userData.style = "clay";
+      m.color.b = -1 - m.color.b;
+    }
     unique.set(key, m);
   }
   const o = new T.Mesh(geo, raw ? c : unique.get(key));

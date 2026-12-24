@@ -24,39 +24,44 @@ function resize() {
   }
   dirty = true;
 }
-const _cSunGold = new T.Color(0xff9960),
-  _cSunNight = new T.Color(0x8097e1),
-  _cHemiGold = new T.Color(0xffddb5),
-  _cHemiNight = new T.Color(0x788cd3),
-  _cGndNight = new T.Color(0x8861a4),
-  _cBgGold = new T.Color(0xf7b795),
-  _cBgNight = new T.Color(0x2b426c),
+const _cSunGold = new T.Color(0xff9853),
+  _cSunNight = new T.Color(0x92afff),
+  _cHemiGold = new T.Color(0xffd3ab),
+  _cHemiNight = new T.Color(0x829ded),
+  _cGndNight = new T.Color(0x916a9e),
+  _cBgGold = new T.Color(0xffad80),
+  _cBgNight = new T.Color(0x253860),
   _cBgDim = new T.Color(0xb1bdc4),
   _cBgDawn = new T.Color(0x7087b4),
   _cHemiDawn = new T.Color(0x899fe7);
-function sunlight() {
-  hours5.value=state.time;let hr = state.time,
+const cloudLight = new T.Color(0xe0ecff),
+  duskGround = new T.Color(0xf19e8b);
+function lightPalette(room) {
+  const hr = hours5.value = state.time,
     a = ((hr - 6) * P) / 12,
-    day = clamp((sin(a) + 0.19) * 3.04, 0, 1),
-    gold = clamp(1 - abs(sin(a)) / 0.569, 0, 1),
-    rain = state.rain;
-  let room = state.inRoom;
-  sun.color
-    .set(0xffedcd)
-    .lerp(_cSunGold, gold)
-    .lerp(_cSunNight, 1 - day);
-  hemi.color
-    .set(0xcaddff)
-    .lerp(_cHemiGold, gold * 0.46)
-    .lerp(_cHemiNight, 1 - day);
-  hemi.groundColor.set(0xe9af93).lerp(_cGndNight, 1 - day);
-  sun.intensity = room
-    ? state.curtain
-      ? 0.42
-      : 1.25
-    : (rain ? 0.81 : 2.36) * (0.4 + 0.6 * day);
-  hemi.intensity = room ? (state.light ? 1.94 : 0.81) : 1.53 + day * 0.179;
-  fill.intensity = room ? 0.42 : 0.26 + day * 0.21;
+    day = clamp((sin(a) + .19) * 3.04, 0, 1),
+    gold = clamp(1 - abs(sin(a)) / .569, 0, 1),
+    rain = state.rain,
+    cloud = rain ? .74 : state.weather === 3 ? .44 : state.weather === 4 ? .62 : 0;
+  r.toneMappingExposure = 1.06 + .11*(1-day) + .055*gold + .045*cloud;
+  sun.color.set(0xffebc6).lerp(_cSunGold, gold).lerp(cloudLight, cloud).lerp(_cSunNight, 1-day);
+  hemi.color.set(0xd5e6ff).lerp(_cHemiGold, gold*.56).lerp(_cHemiNight, 1-day);
+  hemi.groundColor.set(0xffc8ac).lerp(duskGround, gold*.67).lerp(_cGndNight, 1-day);
+  fill.color.set(0xffe3cd).lerp(cloudLight, .57+cloud*.4).lerp(_cSunNight, 1-day);
+  sun.intensity = (1.03+day*1.79)*(1-cloud*.89);
+  hemi.intensity = 1.29+day*(.14+.6*cloud);
+  fill.intensity = .29+day*.24;
+  if (room) {
+    r.toneMappingExposure = state.light ? 1.12 : 1.17;
+    sun.intensity = (state.curtain ? .39 : 1.62)*(.38+.62*day);
+    if (state.light) {
+      hemi.color.set(0xffefd9);
+      hemi.groundColor.set(0xffc3a4);
+      fill.color.set(0xffdeaf);
+    }
+    hemi.intensity = state.light ? 1.77 : .86+.23*day;
+    fill.intensity = state.light ? .55 : .28;
+  }
   glowU.value = 1 - day + day * gold * 0.52;
   wetU.value = rain ? 1 : 0;
   scene.fog.density = slice
@@ -71,39 +76,52 @@ function sunlight() {
             ? 0.00055
             : activeCamera().mode === 1
               ? 0.006
-              : 0.012;
+              : 0.0105;
 
   if (fairRide) scene.fog.density *= mix(1, .44, grade(hero.position.y, 3, 20));
   shadowCard.visible = false;
   for (let a of glints) a.material.opacity = glowU.value * 0.86;
   for (let m of lamps) m.color.set(day < 0.65 ? 0xffcd5b : 0xffecb0);
   scene.background
-    .set(room ? 0xf3d7b0 : rain ? 0xb3cbd0 : 0xbadad6)
+    .set(room ? 0xf3d7b0 : rain ? 0xb3cbd0 : 0xa2dce9)
     .lerp(_cBgGold, gold * 0.61)
     .lerp(_cBgNight, 1 - day);
   if (state.inAqua) {
-    scene.background.set(0x0b233a);
-    sun.color.set(0x9be5ff);
-    sun.intensity = 1.65;
-    hemi.color.set(0x5ec7e8);
-    hemi.groundColor.set(0x0f2d47);
+    scene.background.set(0x0a2845);
+    r.toneMappingExposure = 1.18;
+    sun.color.set(0xacf1ff);
+    sun.intensity = 2.08;
+    hemi.color.set(0x7acfe9);
+    hemi.groundColor.set(0x285383);
     hemi.intensity = 1.75;
-    fill.intensity = 0.55;
+    fill.color.set(0x99daff);
+    fill.intensity = .66;
   } else if (state.layer || slice) {
     scene.background.set(0x354959);
     hemi.intensity = 1.89;
     sun.intensity = slice ? 1.72 : 0.91;
   }
-  if(!room&&!state.layer&&!slice&&!state.inAqua){
- let dim=state.weather===3?.37:state.weather===4?.54:state.weather===1?.24:0
- scene.background.lerp(_cBgDim,dim)
- sun.intensity*=1-dim;hemi.intensity*=.97+dim*.17
- if(state.weather===4)scene.fog.density*=2.3
- const dawn=clamp(1-abs(hr-5.42)/.94,0,1)
- scene.background.lerp(_cBgDawn,dawn*.83)
- hemi.color.lerp(_cHemiDawn,dawn*.64)
- }
- scene.fog.color.copy(scene.background);
+  if (!room && !state.layer && !slice && !state.inAqua) {
+    scene.background.lerp(_cBgDim, cloud*(.35+.48*day));
+    if (state.weather === 4) scene.fog.density *= 2.3;
+    const dawn = clamp(1-abs(hr-5.42)/.94,0,1);
+    scene.background.lerp(_cBgDawn,dawn*.72);
+    hemi.color.lerp(_cHemiDawn,dawn*.54);
+  }
+  scene.fog.color.copy(scene.background);
+}
+
+// paneView renders linear colour into its target before the room pass.
+// Give that camera the outdoor palette even after spending an hour inside.
+scene.onBeforeRender = (renderer, scene, camera) => {
+  if (camera === paneCam) {
+    lightPalette(false);
+    smokePuffs.visible = false;
+  }
+};
+function sunlight() {
+  const room = state.inRoom, hr = state.time, a = ((hr - 6) * P) / 12;
+  lightPalette(room);
   if (
     !room &&
     !vista &&
@@ -142,6 +160,40 @@ function sunlight() {
     r.shadowMap.needsUpdate = true;
     dirty = false;
   }
+}
+// One shared, non-shadow-casting pool. Keep hidden buildings from smoking
+// through the camera cutaway, and reuse the same matrix for every puff.
+const puffOffsets = [0, .088, .32, .54, .645, .83],
+  puffsPerChimney = puffOffsets.length,
+  smokePuffs = new T.InstancedMesh(fineBud, mat("clay"), chimneyTops.length*puffsPerChimney),
+  puffMatrix = new T.Matrix4();
+smokePuffs.frustumCulled = false;
+smokePuffs.instanceMatrix.setUsage(T.DynamicDrawUsage);
+smokePuffs.visible = false;
+const puffCream = color(0xfff1d6);
+for (let i = 0; i < smokePuffs.count; i++) smokePuffs.setColorAt(i, puffCream);
+outside.add(smokePuffs);
+function driftSmoke(t) {
+  smokePuffs.visible = false;
+  if (state.inRoom || state.inPark || state.inAqua || !outside.visible) return;
+  let count = 0;
+  for (let i = 0; i < chimneyTops.length; i++) {
+    const { owner, top } = chimneyTops[i];
+    if (!owner.visible) continue;
+    for (let j = 0; j < puffsPerChimney; j++) {
+      const age = (t*(.145+.009*(i%4)) + i*.618 + puffOffsets[j]) % 1;
+      const size = (.73+.13*cos(j*4.1)) * min(1,age*9) * (1-age*age);
+      if (size < .004) continue;
+      const sway = t*1.19 + i*2.4 - age*5.;
+      puffMatrix.makeScale(size, size*.91, size*.95);
+      puffMatrix.setPosition(top.x + age*(1.24+.48*sin(sway)) + size*.21*sin(j*4.), top.y + age*3.43,
+        top.z + age*(.38*cos(sway)+.26));
+      smokePuffs.setMatrixAt(count++,puffMatrix);
+    }
+  }
+  smokePuffs.count = count;
+  smokePuffs.visible = count > 0;
+  smokePuffs.instanceMatrix.needsUpdate = true;
 }
 outside.traverse(prepareCurveMesh);
 oasisRoot.traverse(prepareCurveMesh);
@@ -486,6 +538,7 @@ function play(t) {
   paneView();
   fadeWalls(dt);
   sunlight();
+  driftSmoke(elapsed);
   updateRigs();
   if (elapsed - lastHud > 0.139) {
     lastHud = elapsed;

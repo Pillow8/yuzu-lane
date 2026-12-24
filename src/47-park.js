@@ -1559,29 +1559,8 @@ function animalPark() {
   terrGeo.computeVertexNormals();
   const terrMat = new T.MeshLambertMaterial({ vertexColors: true });
   terrMat.customProgramCacheKey = () => "oasisTerr";
-  terrMat.onBeforeCompile = (s) => {
-    s.uniforms.worldCurve = worldCurve;
-    s.vertexShader = `uniform vec3 worldCurve; varying vec3 vOtPos;
-      ` + s.vertexShader.replace("#include <project_vertex>", `
-      vec4 p0 = modelMatrix * vec4(transformed, 1.);
-      vOtPos = p0.xyz;
-      ${T.ShaderChunk.project_vertex.replace("gl_Position =", `
-        float run = max(length(p0.xz - worldCurve.xy) - 9., 0.);
-        float arc = min(run, 60.);
-        mvPosition.xyz -= viewMatrix[1].xyz * (worldCurve.z * arc * (2. * run - arc));
-        gl_Position =`)}`);
-    s.fragmentShader = `varying vec3 vOtPos;
-      float otHash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
-      float otNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(otHash(i),otHash(i+vec2(1.,0.)),f.x),mix(otHash(i+vec2(0.,1.)),otHash(i+1.),f.x),f.y);}
-      ` + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
-      float gLo = otNoise(vOtPos.xz * 0.22);
-      float gMd = otNoise(vOtPos.xz * 0.95);
-      float gHi = otNoise(vOtPos.xz * 3.1);
-      diffuseColor.rgb *= 0.85 + 0.18 * gLo + 0.10 * gMd + 0.08 * gHi;
-      float clover = smoothstep(0.68, 0.92, gHi) * smoothstep(0.35, 0.75, gMd);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.72, 0.36), clover * 0.16);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.60, 0.36), smoothstep(0.76, 0.96, gLo) * 0.22);`);
-  };
+  // Keep the biome vertex colours and use the same curved, lit meadow as town.
+  terrMat.onBeforeCompile = mat("grass").onBeforeCompile;
   const terrMesh = new T.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
   oasisRoot.add(terrMesh);

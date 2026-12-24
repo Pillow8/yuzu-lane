@@ -188,6 +188,7 @@ function gable(p, x, y, z, w, d, h, c, roof) {
       0.165,
       d + 0.84,
       0.058,
+      "roof",
     );
     const rows = Math.ceil(L / 0.55),
       cols = Math.ceil((d + 0.95) / 0.63);
@@ -195,7 +196,7 @@ function gable(p, x, y, z, w, d, h, c, roof) {
       let t = ((j + 0.51) * L) / rows;
       box(
         b,
-        color(roof, 1 + jitter(0.062)),
+        color(roof, 1 + Math.round(jitter(2)) * .03),
         s * t,
         0.31,
         0,
@@ -203,12 +204,13 @@ function gable(p, x, y, z, w, d, h, c, roof) {
         0.127,
         d + 0.89,
         0.05,
+        "roof",
       );
       for (let i = 0; i < cols; i++) {
         let u = ((i + 0.5 - cols / 2) * (d + 0.89)) / cols;
         box(
           b,
-          color(roof, 1 + jitter(0.125)),
+          color(roof, 1 + Math.round(jitter(4)) * .03),
           s * t,
           0.365,
           u,
@@ -216,6 +218,7 @@ function gable(p, x, y, z, w, d, h, c, roof) {
           0.089,
           (d + 0.89) / cols - 0.018,
           0.038,
+          "roof",
         ).rotation.z = -s * 0.06;
       }
     }
@@ -230,11 +233,15 @@ function gable(p, x, y, z, w, d, h, c, roof) {
         0.23,
         0.143,
         0.065,
+        "roof",
       );
   }
-  box(a, color(roof, 0.91), 0, h + 0.377, 0, 0.41, 0.324, d + 1.21, 0.15);
+  box(a, color(roof, 0.91), 0, h + 0.377, 0, 0.41, 0.324, d + 1.21, 0.15, "roof");
 }
+const chimneyTops = [];
 function chimney(p, x, y, z) {
+  // The shell is static. Capture the opening before kiln removes its pieces.
+  chimneyTops.push({ owner: p, top: p.localToWorld(new V(x, y + 1.1165, z)) });
   box(p, 0xb76742, x, y, z, 0.74, 1.94, 0.82, 0.085, "brick");
   box(p, cream, x, y + 0.78, z, 0.95, 0.179, 0.96, 0.078);
   box(p, rust, x, y + 0.99, z, 0.85, 0.253, 0.87, 0.076);
